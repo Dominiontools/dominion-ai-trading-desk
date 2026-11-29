@@ -85,7 +85,7 @@ test("active position snapshots can be saved, read, and cleared by exact ID", as
     accountId, positionId: "88", position, nowMs: 1_800_000_000_000
   });
   assert.equal(saved.positionId, "88");
-  assert.match(saveDb.calls[0].sql, /ON CONFLICT\(account_id\) DO UPDATE SET position_json = excluded.position_json, updated_at = excluded.updated_at WHERE ctrader_active_positions\\.position_id = excluded\\.position_id/);
+  assert.ok(saveDb.calls[0].sql.includes("ON CONFLICT(account_id) DO UPDATE SET position_json = excluded.position_json, updated_at = excluded.updated_at WHERE ctrader_active_positions.position_id = excluded.position_id"));
   assert.equal(JSON.parse(saveDb.calls[0].values[2]).side, "BUY");
 
   const readDb = mockD1({ first: {
@@ -169,5 +169,5 @@ test("active position cannot be overwritten by a different broker position ID", 
     position: { symbolId: 10, side: "BUY", volume: 1000, stopLoss: 1.08, takeProfit: 1.14 },
     nowMs: 1_800_000_000_000
   }), /ACTIVE_POSITION_CONFLICT/);
-  assert.match(db.calls[0].sql, /WHERE ctrader_active_positions\\.position_id = excluded\\.position_id/);
+  assert.ok(db.calls[0].sql.includes("WHERE ctrader_active_positions.position_id = excluded.position_id"));
 });
