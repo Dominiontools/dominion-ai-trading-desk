@@ -156,7 +156,7 @@ test("expired or wrong-environment token blocks without connecting", async () =>
 
 
 test("strategy callback runs only after reconciliation while the session and lock are held", async () => {
-  const { resultPromise, calls } = setup();
+  const calls = [];
   const result = await reconcileCTraderDemoCycle({
     db: { prepare() { throw new Error("Injected service should own D1 access."); } },
     env: {
