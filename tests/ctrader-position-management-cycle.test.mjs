@@ -78,7 +78,7 @@ test("takes a single 2R partial close, then verifies break-even protection", asy
   assert.equal(result.status, "PARTIAL_TAKE_PROFIT_2R_AND_BREAKEVEN_CONFIRMED");
   assert.deepEqual(h.calls[0], ["close", 88, 5000]);
   assert.deepEqual(h.calls[1], ["amend", 88, 1.1, 1.13]);
-  const persisted = h.writes.find((entry) => entry[0] === "persist");
+  const persisted = h.writes.filter((entry) => entry[0] === "persist").at(-1);
   assert.equal(persisted[3].partialTaken, true);
   assert.equal(persisted[3].breakEvenSet, true);
 });
