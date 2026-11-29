@@ -155,6 +155,51 @@ test("expired or wrong-environment token blocks without connecting", async () =>
 });
 
 
+test("strategy callback runs only after reconciliation while the session and lock are held", async () => {
+  const { resultPromise, calls } = setup();
+  const result = await reconcileCTraderDemoCycle({
+    db: { prepare() { throw new Error("Injected service should own D1 access."); } },
+    env: {
+      CTRADER_TOKEN_ENCRYPTION_KEY: "test-encryption-key",
+      CTRADER_CLIENT_ID: "test-client-id",
+      CTRADER_CLIENT_SECRET: "test-client-secret"
+    },
+    nowMs: 1_800_000_000_000,
+    sessionFactory: () => ({
+      lastMessageAt: 1_800_000_000_000,
+      async connect() { calls.push("connect"); },
+      async authorize() { calls.push("authorize"); },
+      async reconcile() { calls.push("reconcile"); return { positions: [], orders: [] }; },
+      async close() { calls.push("close"); }
+    }),
+    services: {
+      async readConfig() { return { config }; },
+      async readStatus() { return status; },
+      async loadToken() { return token; },
+      async acquireLock(_db, lockName, lockId) { calls.push("lock"); return { lockName, lockId }; },
+      async releaseLock() { calls.push("unlock"); },
+      async readPosition() { return null; },
+      async readIntents() { return []; },
+      async appendEvent(_db, event) { calls.push(["event", event.eventType]); },
+      reconcilePosition: () => ({ safe: true, state: "FLAT", position: null }),
+      assertNoUnresolved: () => ({ safe: true }),
+      evaluateSession: () => ({ allowed: true })
+    },
+    runCycle: async ({ session: activeSession, config: activeConfig, position }) => {
+      assert.equal(typeof activeSession.reconcile, "function");
+      assert.equal(activeConfig.environment, "demo");
+      assert.equal(position.state, "FLAT");
+      calls.push("cycle");
+      return { safe: true, status: "NO_QUALIFYING_SIGNAL" };
+    }
+  });
+  assert.equal(result.status, "NO_QUALIFYING_SIGNAL");
+  assert.equal(result.preflight.state, "FLAT");
+  assert.ok(calls.indexOf("cycle") > calls.indexOf("reconcile"));
+  assert.ok(calls.indexOf("close") > calls.indexOf("cycle"));
+  assert.ok(calls.indexOf("unlock") > calls.indexOf("close"));
+});
+
 test("broker connection failure closes the session and releases the execution lock", async () => {
   const cleanup = [];
   const { resultPromise } = setup({

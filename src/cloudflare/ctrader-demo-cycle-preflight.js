@@ -41,7 +41,8 @@ export async function reconcileCTraderDemoCycle({
   env,
   nowMs = Date.now(),
   sessionFactory = () => new CTraderDemoSession(),
-  services = {}
+  services = {},
+  runCycle = null
 }) {
   const api = { ...DEFAULT_SERVICES, ...services };
   if (!db || typeof db.prepare !== "function" ||
@@ -161,6 +162,24 @@ export async function reconcileCTraderDemoCycle({
       event: { state: positionState.state, brokerPositionCount: brokerState.positions.length },
       nowMs
     });
+    if (runCycle !== null) {
+      if (typeof runCycle !== "function") throw new Error("Invalid cTrader cycle callback.");
+      const cycleResult = await runCycle({
+        db, env, session, accountId: token.accountId, config,
+        position: positionState, brokerState, nowMs
+      });
+      if (!cycleResult || typeof cycleResult !== "object" || Array.isArray(cycleResult)) {
+        throw new Error("cTrader cycle callback must return a result object.");
+      }
+      return {
+        ...cycleResult,
+        preflight: {
+          status: "RECONCILED",
+          accountId: token.accountId,
+          state: positionState.state
+        }
+      };
+    }
     return {
       safe: true,
       status: "RECONCILED",
