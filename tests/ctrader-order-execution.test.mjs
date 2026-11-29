@@ -15,6 +15,8 @@ const base = {
 
 function execution(positionId = "777") {
   return {
+    ctidTraderAccountId: base.accountId,
+    executionType: 3,
     order: { clientOrderId: base.clientOrderId, positionId },
     position: {
       positionId,
@@ -46,6 +48,48 @@ test("confirms only the exact broker clientOrderId and linked protected position
   assert.equal(confirmation.brokerOrder.clientOrderId, base.clientOrderId);
   assert.equal(confirmation.brokerPosition.positionId, "777");
   assert.equal(confirmation.fromState, "SUBMITTED");
+});
+
+test("rejects execution events from another account", async () => {
+  const response = execution();
+  response.ctidTraderAccountId = "999999";
+  let confirmed = false;
+  const result = await submitAndConfirmCTraderDemoOrder({
+    ...base,
+    submitOnce: async () => ({ submitted: true, brokerResponse: response }),
+    confirmFromBroker: async () => { confirmed = true; return { confirmed: true, safe: true }; }
+  });
+  assert.equal(result.status, "SUBMITTED_EXECUTION_ACCOUNT_UNCONFIRMED");
+  assert.equal(confirmed, false);
+});
+
+test("rejects execution events without an account identity", async () => {
+  const response = execution();
+  delete response.ctidTraderAccountId;
+  const result = await submitAndConfirmCTraderDemoOrder({
+    ...base,
+    submitOnce: async () => ({ submitted: true, brokerResponse: response }),
+    confirmFromBroker: async () => { throw new Error("must not run"); }
+  });
+  assert.equal(result.status, "SUBMITTED_EXECUTION_ACCOUNT_UNCONFIRMED");
+});
+
+test("does not confirm accepted or partial-fill execution events", async (t) => {
+  for (const executionType of [2, 11, undefined]) {
+    await t.test(String(executionType), async () => {
+      const response = execution();
+      if (executionType === undefined) delete response.executionType;
+      else response.executionType = executionType;
+      let confirmed = false;
+      const result = await submitAndConfirmCTraderDemoOrder({
+        ...base,
+        submitOnce: async () => ({ submitted: true, brokerResponse: response }),
+        confirmFromBroker: async () => { confirmed = true; return { confirmed: true, safe: true }; }
+      });
+      assert.equal(result.status, "SUBMITTED_EXECUTION_NOT_FILLED");
+      assert.equal(confirmed, false);
+    });
+  }
 });
 
 test("reconciles by the exact broker-linked position ID when execution position is omitted", async () => {

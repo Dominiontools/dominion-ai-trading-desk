@@ -26,6 +26,12 @@ export async function submitAndConfirmCTraderDemoOrder({
   }
 
   const execution = submission.brokerResponse;
+  if (String(execution?.ctidTraderAccountId ?? "") !== String(accountId)) {
+    return { safe: false, status: "SUBMITTED_EXECUTION_ACCOUNT_UNCONFIRMED", clientOrderId, submission };
+  }
+  if (Number(execution?.executionType) !== 3) {
+    return { safe: false, status: "SUBMITTED_EXECUTION_NOT_FILLED", clientOrderId, executionType: execution?.executionType ?? null, submission };
+  }
   const brokerOrder = execution?.order;
   if (!brokerOrder || String(brokerOrder.clientOrderId ?? "") !== clientOrderId) {
     return {

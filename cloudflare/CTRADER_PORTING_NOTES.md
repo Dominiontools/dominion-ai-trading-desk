@@ -254,3 +254,16 @@ been submitted by this source change.
 - The active-position snapshot is saved before the order intent transitions from `SUBMITTED` or `UNKNOWN` to `FILLED`. If the state transition fails, the saved broker position remains durable and the unresolved intent continues to block new entries.
 - An already-stored different active position prevents an overwrite.
 - The helper is not yet wired to the execution cycle. The broker API response must first be proven to expose the exact client order ID in a field that can be trusted; otherwise the intent stays unresolved and execution remains blocked.
+
+
+## Execution-event account and fill validation
+
+The order orchestration helper now requires the execution event account ID to match the
+selected demo account and executionType to equal ORDER_FILLED (numeric value 3) before
+position recovery or fill confirmation. Accepted, partial-fill, missing, and other event
+types remain unresolved. Exact clientOrderId and linked protected-position checks still
+apply. Tests cover wrong/missing account identity and accepted/partial-fill events.
+
+This is still a source-level primitive, not a complete trading cycle. It is not yet wired
+to strategy, risk and position management, has not been exercised against a real cTrader
+demo account, and does not enable automated trading.
