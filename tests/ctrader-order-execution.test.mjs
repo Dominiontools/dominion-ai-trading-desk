@@ -106,7 +106,7 @@ test("reconciles by the exact broker-linked position ID when execution position 
     submitOnce: async () => ({
       submitted: true,
       status: "SUBMITTED_AWAITING_BROKER_RECONCILIATION",
-      brokerResponse: { order: execution().order }
+      brokerResponse: { ...execution(), position: undefined }
     }),
     confirmFromBroker: async ({ brokerPosition }) => {
       confirmed = brokerPosition.positionId === "777";
@@ -125,7 +125,7 @@ test("leaves the submitted intent unresolved when broker order identity is missi
     submitOnce: async () => ({
       submitted: true,
       status: "SUBMITTED_AWAITING_BROKER_RECONCILIATION",
-      brokerResponse: { order: { positionId: "777" }, position: execution().position }
+      brokerResponse: { ...execution(), order: { positionId: "777" } }
     }),
     confirmFromBroker: async () => { confirmCalled = true; return { confirmed: true, safe: true }; }
   });
