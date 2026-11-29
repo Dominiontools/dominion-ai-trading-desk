@@ -51,20 +51,18 @@ function brokerSnapshot(position) {
   return snapshot;
 }
 
-/**
- * Persist the broker snapshot and strategy-management metadata together.
- * This is the D1 replacement for the legacy active-position blob record.
- */
+/** Persist the broker snapshot and strategy-management metadata together. */
 export async function saveCTraderManagedPosition(db, {
   accountId, brokerPosition, management, nowMs = Date.now()
 }) {
   const positionId = String(brokerPosition?.positionId ?? "");
-  if (!/^\\d{1,30}$/.test(positionId)) throw new Error("A broker position ID is required.");
+  if (!/^\d{1,30}$/.test(positionId)) throw new Error("A broker position ID is required.");
   const snapshot = brokerSnapshot(brokerPosition);
   const managed = requireManagement(management);
   if (snapshot.side !== managed.side) throw new Error("Broker position side does not match management state.");
-  const record = { ...snapshot, management: managed };
-  return saveCTraderActivePosition(db, { accountId, positionId, position: record, nowMs });
+  return saveCTraderActivePosition(db, {
+    accountId, positionId, position: { ...snapshot, management: managed }, nowMs
+  });
 }
 
 /** Restore the exact broker position and its durable management plan. */

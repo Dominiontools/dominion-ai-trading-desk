@@ -47,8 +47,7 @@ test("managed position persists broker protection and strategy state in one D1 s
 test("managed position rejects side mismatch or missing protection before writing", async () => {
   const db = mockD1();
   await assert.rejects(saveCTraderManagedPosition(db, {
-    accountId, brokerPosition: { ...brokerPosition, stopLoss: 0 },
-    management
+    accountId, brokerPosition: { ...brokerPosition, stopLoss: 0 }, management
   }), /broker-confirmed position with SL\/TP/);
   await assert.rejects(saveCTraderManagedPosition(db, {
     accountId, brokerPosition, management: { ...management, side: "SELL" }
@@ -82,6 +81,6 @@ test("managed position rejects corrupt or incomplete persisted strategy state", 
 test("managed position clears only the exact broker-confirmed position ID", async () => {
   const db = mockD1({ changes: 1 });
   assert.equal(await clearCTraderManagedPosition(db, accountId, "88"), true);
-  assert.match(db.calls[0].sql, /WHERE account_id = \\? AND position_id = \\?/);
+  assert.match(db.calls[0].sql, /WHERE account_id = \? AND position_id = \?/);
   assert.deepEqual(db.calls[0].values, [accountId, "88"]);
 });
