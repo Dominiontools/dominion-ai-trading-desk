@@ -12,7 +12,7 @@ function numeric(value) {
 }
 
 function normalizeSymbol(value) {
-  return String(value ?? "").replace(/[\\s/_.-]/g, "").toUpperCase();
+  return String(value ?? "").replace(/[\s/_.-]/g, "").toUpperCase();
 }
 
 async function mapWithConcurrency(items, concurrency, worker) {
