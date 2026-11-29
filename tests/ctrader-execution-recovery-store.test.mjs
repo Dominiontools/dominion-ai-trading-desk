@@ -85,7 +85,7 @@ test("active position snapshots can be saved, read, and cleared by exact ID", as
     accountId, positionId: "88", position, nowMs: 1_800_000_000_000
   });
   assert.equal(saved.positionId, "88");
-  assert.match(saveDb.calls[0].sql, /ON CONFLICT\\(account_id\\) DO UPDATE SET position_json = excluded.position_json, updated_at = excluded.updated_at WHERE ctrader_active_positions\\.position_id = excluded\\.position_id/);
+  assert.match(saveDb.calls[0].sql, /ON CONFLICT\(account_id\) DO UPDATE SET position_json = excluded.position_json, updated_at = excluded.updated_at WHERE ctrader_active_positions\\.position_id = excluded\\.position_id/);
   assert.equal(JSON.parse(saveDb.calls[0].values[2]).side, "BUY");
 
   const readDb = mockD1({ first: {
