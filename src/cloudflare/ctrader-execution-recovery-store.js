@@ -88,9 +88,12 @@ export async function saveCTraderActivePosition(db, { accountId, positionId, pos
   }
   const json = safeJson(position);
   const now = requireTimestamp(nowMs);
-  await db.prepare(
-    "INSERT INTO ctrader_active_positions (account_id, position_id, position_json, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(account_id) DO UPDATE SET position_id = excluded.position_id, position_json = excluded.position_json, updated_at = excluded.updated_at"
+  const result = await db.prepare(
+    "INSERT INTO ctrader_active_positions (account_id, position_id, position_json, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(account_id) DO UPDATE SET position_json = excluded.position_json, updated_at = excluded.updated_at WHERE ctrader_active_positions.position_id = excluded.position_id"
   ).bind(account, id, json, now).run();
+  if (Number(result?.meta?.changes ?? 0) !== 1) {
+    throw new Error("ACTIVE_POSITION_CONFLICT: an existing broker position must be reconciled and cleared before replacement.");
+  }
   return { accountId: account, positionId: id, updatedAt: now };
 }
 
