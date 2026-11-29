@@ -58,7 +58,7 @@ function setup(overrides = {}) {
       CTRADER_CLIENT_SECRET: "test-client-secret"
     },
     nowMs: 1_800_000_000_000,
-    sessionFactory: () => session,
+    sessionFactory: overrides.sessionFactory ?? (() => session),
     services
   });
   return { resultPromise, calls };
@@ -152,4 +152,26 @@ test("expired or wrong-environment token blocks without connecting", async () =>
   const result = await resultPromise;
   assert.equal(result.reason, "DEMO_TRADING_TOKEN_UNAVAILABLE");
   assert.equal(calls.includes("connect"), false);
+});
+
+
+test("broker connection failure closes the session and releases the execution lock", async () => {
+  const cleanup = [];
+  const { resultPromise } = setup({
+    sessionFactory: () => ({
+      lastMessageAt: 1_800_000_000_000,
+      async connect() { throw new Error("simulated websocket failure"); },
+      async authorize() { throw new Error("must not authorize after failed connect"); },
+      async reconcile() { throw new Error("must not reconcile after failed connect"); },
+      async close() { cleanup.push("session-close"); }
+    }),
+    services: {
+      async acquireLock(_db, lockName, lockId) { return { lockName, lockId }; },
+      async releaseLock() { cleanup.push("lock-release"); }
+    }
+  });
+  const result = await resultPromise;
+  assert.equal(result.safe, false);
+  assert.equal(result.reason, "DEMO_CYCLE_PREFLIGHT_FAILED");
+  assert.deepEqual(cleanup, ["session-close", "lock-release"]);
 });
