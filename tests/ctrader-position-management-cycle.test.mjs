@@ -67,6 +67,22 @@ test("moves stop to break-even at 1R and verifies broker confirmation", async ()
   assert.equal(h.writes.some((entry) => entry[0] === "persist"), true);
 });
 
+test("takes a single 2R partial close, then verifies break-even protection", async () => {
+  const half = broker({ bid: 1.121, volume: 5000 });
+  const h = harness({ afterClose: half });
+  h.session.spot = async () => ({ bid: 112100, ask: 112110, timestamp: nowMs });
+  const result = await manageCTraderDemoPosition({
+    session: h.session, accountId: "123", savedPosition,
+    brokerPosition: broker(), symbol, nowMs, services: h.services
+  });
+  assert.equal(result.status, "PARTIAL_TAKE_PROFIT_2R_AND_BREAKEVEN_CONFIRMED");
+  assert.deepEqual(h.calls[0], ["close", 88, 5000]);
+  assert.deepEqual(h.calls[1], ["amend", 88, 1.1, 1.13]);
+  const persisted = h.writes.find((entry) => entry[0] === "persist");
+  assert.equal(persisted[3].partialTaken, true);
+  assert.equal(persisted[3].breakEvenSet, true);
+});
+
 test("closes the exact managed position at 3R and clears only after flat reconciliation", async () => {
   const h = harness();
   h.session.spot = async () => ({ bid: 113100, ask: 113110, timestamp: nowMs });

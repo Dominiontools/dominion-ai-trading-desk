@@ -1,4 +1,6 @@
 import { classifyPartialClose, planPartialClose } from "./ctrader-risk.js";
+import { saveCTraderManagedPosition, clearCTraderManagedPosition } from "./ctrader-managed-position-store.js";
+import { appendCTraderEngineEvent } from "./ctrader-execution-recovery-store.js";
 
 const MAX_QUOTE_AGE_SECONDS = 10;
 
@@ -41,16 +43,23 @@ function eventPayload(status, positionId, extra = {}) {
  * is followed by broker reconciliation; uncertain outcomes remain persisted.
  */
 export async function manageCTraderDemoPosition({
-  session, accountId, savedPosition, brokerPosition, symbol,
+  db, session, accountId, savedPosition, brokerPosition, symbol,
   nowMs = Date.now(), dailyStopReached = false, oppositeSignal = null,
   services = {}
 }) {
   const api = {
-    persist: async () => {},
-    clear: async () => {},
-    recordEvent: async () => {},
+    persist: (id, position, management, timestamp) => saveCTraderManagedPosition(db, {
+      accountId: id, brokerPosition: position, management, nowMs: timestamp
+    }),
+    clear: (id, positionId) => clearCTraderManagedPosition(db, id, positionId),
+    recordEvent: (id, eventType, event, timestamp) => appendCTraderEngineEvent(db, {
+      accountId: id, eventType, event, nowMs: timestamp
+    }),
     ...services
   };
+  if (!db && (!services.persist || !services.clear || !services.recordEvent)) {
+    throw new Error("D1 persistence or complete test services are required.");
+  }
   const positionId = String(savedPosition?.positionId ?? "");
   requirePosition(brokerPosition, savedPosition);
   const management = savedPosition.management ?? {};
