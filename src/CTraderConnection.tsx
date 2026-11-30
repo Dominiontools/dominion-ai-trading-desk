@@ -87,12 +87,13 @@ export default function CTraderConnection() {
     <div className={`ctrader-connection ${connected ? "is-connected" : "is-pending"}`} role="status" aria-live="polite">
       <span className="ctrader-dot" />
       <span className="ctrader-label">{label}</span>
-      <a href={CONNECT_URL} className="ctrader-reconnect" rel="noreferrer">
+      <button type="button" className="ctrader-reconnect" onClick={() => void launchAuthorization("view-only")} disabled={!cloudBackendConfigured()}>
         {connected && !tradingConnected ? "View access" : "Connect"}
-      </a>
-      <a href={TRADING_CONNECT_URL} className="ctrader-reconnect" rel="noreferrer" aria-label="Authorize cTrader demo trading permission">
+      </button>
+      <button type="button" className="ctrader-reconnect" onClick={() => void launchAuthorization("trading")} disabled={!cloudBackendConfigured()} aria-label="Authorize cTrader demo trading permission">
         {tradingConnected ? "Reauthorize demo trading" : "Authorize demo trading"}
-      </a>
+      </button>
+      {launchError ? <span role="alert" className="ctrader-label">{launchError}</span> : null}
     </div>,
     target
   );
