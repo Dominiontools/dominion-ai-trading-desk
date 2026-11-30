@@ -224,13 +224,30 @@ class BinanceProtectedLifecycle:
     def emergency_flatten(
         self, *, symbol: str, list_client_order_id: str, reference_price: str,
         operator_approved: bool = False,
+        protection_failure_authorized: bool = False,
     ) -> dict[str, Any]:
-        """Attempt one emergency flatten only after explicit operator approval."""
-        if operator_approved is not True:
-            raise PermissionError("Explicit operator approval is required for emergency close.")
+        """Flatten a known Testnet protection failure or a natively approved request."""
         from engine.binance_emergency_close import emergency_flatten_otoco
 
         with self._lock:
+            if protection_failure_authorized is True:
+                failed = self._last_result or {}
+                allowed_failure_states = {
+                    "UNPROTECTED_PARTIAL_FILL",
+                    "PROTECTION_UNCONFIRMED",
+                    "SUBMISSION_OR_RECONCILIATION_UNKNOWN",
+                }
+                if not (
+                    failed.get("order_list_id") == list_client_order_id
+                    and failed.get("status") in allowed_failure_states
+                    and failed.get("halted") is True
+                    and failed.get("operator_action_required") is True
+                ):
+                    raise PermissionError(
+                        "Automatic emergency close is limited to the current failed bot order."
+                    )
+            elif operator_approved is not True:
+                raise PermissionError("Explicit native operator approval is required for emergency close.")
             pair = symbol.strip().upper()
             if list_client_order_id not in self._submitted_ids:
                 raise PermissionError("Emergency close is limited to a journaled bot order.")
