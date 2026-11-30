@@ -121,6 +121,22 @@ def configure_manifest() -> None:
     if attribute not in text:
         text = text.replace("<application", f"<application {attribute}", 1)
 
+    # Return from the external cTrader OAuth browser to this app.
+    if "ctrader-authorized" not in text:
+        activity_pattern = re.compile(r'(<activity\b[^>]*android:name="[^"]*MainActivity"[^>]*>)(.*?)(</activity>)', re.S)
+        match = activity_pattern.search(text)
+        if not match:
+            raise SystemExit("Could not find the Capacitor MainActivity for the cTrader return link.")
+        intent_filter = """
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="com.dominion.aitradingdesk" android:host="ctrader-authorized" />
+            </intent-filter>
+"""
+        text = text[:match.start(3)] + intent_filter + text[match.start(3):]
+
     if "TradingEngineService" not in text:
         service = f'''
         <service
