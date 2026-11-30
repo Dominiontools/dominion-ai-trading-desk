@@ -95,6 +95,8 @@ export async function saveCryptoPhoneSnapshot(db, snapshot, nonce, timestampSeco
   if (!snapshot || snapshot.schema_version !== 1) throw new Error("A sanitized phone snapshot is required.");
   const now = Math.floor(nowMs / 1000);
   const expires = now + 600;
+  // Keep the replay table bounded; expired nonces cannot pass the timestamp window.
+  await db.prepare("DELETE FROM crypto_phone_nonces WHERE expires_at < ?").bind(now).run();
   const accepted = await db.prepare(
     "INSERT INTO crypto_phone_nonces (nonce, accepted_at, expires_at) VALUES (?, ?, ?) ON CONFLICT(nonce) DO NOTHING RETURNING nonce"
   ).bind(nonce, now, expires).first();

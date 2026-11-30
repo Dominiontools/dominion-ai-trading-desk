@@ -72,3 +72,32 @@ test("phone snapshot cannot claim enabled order routing in paper mode", () => {
   assert.equal(safe.binance_testnet.orders_enabled, false);
   assert.equal(safe.binance_testnet.halted, true);
 });
+
+test("phone bridge prunes expired replay nonces before accepting a fresh heartbeat", async () => {
+  const calls = [];
+  const db = {
+    prepare(sql) {
+      return {
+        bind(...args) {
+          return {
+            async run() { calls.push({ sql, args }); return { success: true }; },
+            async first() {
+              calls.push({ sql, args });
+              return sql.startsWith("INSERT INTO crypto_phone_nonces")
+                ? { nonce: args[0] } : null;
+            }
+          };
+        }
+      };
+    }
+  };
+  const { saveCryptoPhoneSnapshot } = await import("../src/cloudflare/crypto-phone-bridge.js");
+  const snapshot = { schema_version: 1, mode: "PAPER_ONLY" };
+  const result = await saveCryptoPhoneSnapshot(
+    db, snapshot, "r".repeat(40), String(Math.floor(Date.now() / 1000)), Date.now()
+  );
+  assert.equal(result.saved, true);
+  assert.match(calls[0].sql, /^DELETE FROM crypto_phone_nonces/);
+  assert.match(calls[1].sql, /^INSERT INTO crypto_phone_nonces/);
+  assert.match(calls[2].sql, /^INSERT INTO crypto_phone_status/);
+});
