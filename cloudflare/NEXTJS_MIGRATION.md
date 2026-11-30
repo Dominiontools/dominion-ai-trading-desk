@@ -33,7 +33,7 @@ The login route checks the password server-side, rate-limits attempts per source
 
 ## Android cTrader authorization and operator controls
 
-The Capacitor APK is a local WebView, so its API requests must not assume that a browser Cloudflare Access cookie is available inside the app. Native cTrader authorization opens the HTTPS Worker URL in the system browser through Capacitor Browser. After cTrader verifies the demo permission and stores the encrypted token, the callback offers the custom Android deep link `com.dominion.aitradingdesk://ctrader-authorized`; the generated Android manifest registers it and the app refreshes its read-only status when it resumes.
+The Capacitor APK is a local WebView, so its API requests must not assume that a browser administrator session is automatically available inside the app. Native cTrader authorization opens the HTTPS Worker URL in the system browser through Capacitor Browser. After cTrader verifies the demo permission and stores the encrypted token, the callback offers the custom Android deep link `com.dominion.aitradingdesk://ctrader-authorized`; the generated Android manifest registers it and the app refreshes its read-only status when it resumes.
 
 Engine settings are not submitted directly from the APK. The app opens `/operator/ctrader` in the external browser. That page uses the Dominion administrator login and server-side signed session checks, same-origin validation, D1 nonce, demo-account and live-lock checks. The password and signing secret are never embedded in the APK.
 
