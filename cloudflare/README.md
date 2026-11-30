@@ -46,7 +46,7 @@ portable until the encryption format and key are verified. Preserve the separate
 trading token records.
 
 Required D1 records: oauth_states, ctrader_tokens, engine_config, engine_status, engine_events,
-request_nonces, and execution_locks. OAuth state and nonce records require expiry and one-time
+request_nonces, execution_locks, and admin_login_limits (migration 0004). OAuth state and nonce records require expiry and one-time
 consumption semantics. Execution locks require atomic acquisition and expiry.
 
 ## Security and trading safety
