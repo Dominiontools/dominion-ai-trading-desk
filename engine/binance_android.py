@@ -182,6 +182,8 @@ def emergency_close_after_native_approval(
         account = client.account()
         if account.get("canTrade") is not True:
             raise PermissionError("The Testnet account has no trading permission.")
+        if account.get("canWithdraw") is not False:
+            raise PermissionError("The Testnet key must have withdrawals disabled.")
 
         ledger = BinanceDailyLossLedger(Path(daily_loss_path))
         lifecycle = BinanceProtectedLifecycle(
