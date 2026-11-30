@@ -55,7 +55,8 @@ export async function manageCTraderDemoPosition({
       String(brokerPosition?.positionId ?? "") !== positionId ||
       !["BUY", "SELL"].includes(state.side) ||
       num(trade.volume) <= 0 || num(trade.symbolId) !== num(state.symbolId) ||
-      num(brokerPosition.stopLoss) <= 0 || num(brokerPosition.takeProfit) <= 0) {
+      (state.emergencyClosePending !== true &&
+        (num(brokerPosition.stopLoss) <= 0 || num(brokerPosition.takeProfit) <= 0))) {
     return { safe: false, status: "POSITION_MANAGEMENT_RECONCILIATION_REQUIRED", positionId };
   }
   const volume = num(trade.volume);

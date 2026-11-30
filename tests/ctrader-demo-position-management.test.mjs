@@ -60,6 +60,30 @@ function fakeD1() {
   };
 }
 
+test("resumes an emergency flatten when broker protection is missing", async () => {
+  const broker = brokerPosition({ stopLoss: null, takeProfit: null });
+  const calls = [];
+  const result = await manageCTraderDemoPosition({
+    db: fakeD1(),
+    session: {
+      async closePosition(id, volume) { calls.push(["close", id, volume]); },
+      async reconcile() { return { positions: [] }; }
+    },
+    accountId: "123456",
+    activePosition: {
+      positionId: "777",
+      position: { ...baseState, emergencyClosePending: true }
+    },
+    brokerPosition: broker,
+    symbol,
+    spot: { bid: 110_000, ask: 110_010, timestamp: nowMs },
+    nowMs
+  });
+  assert.equal(result.status, "POSITION_CLOSE_CONFIRMED");
+  assert.equal(result.brokerConfirmed, true);
+  assert.deepEqual(calls, [["close", 777, 10000]]);
+});
+
 test("moves stop to break-even only after broker confirms the protection amendment", async () => {
   const broker = brokerPosition();
   const calls = [];

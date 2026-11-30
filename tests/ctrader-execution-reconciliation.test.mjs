@@ -50,6 +50,25 @@ test("volume, side, symbol, or protection disagreement fails closed", () => {
   assert.ok(reconcileCTraderPositionState({ brokerPositions: [unprotected], storedPosition }).mismatches.includes("BROKER_PROTECTION_MISSING"));
 });
 
+test("allows only an explicitly pending emergency close to reconcile an unprotected broker position", () => {
+  const result = reconcileCTraderPositionState({
+    brokerPositions: [{
+      positionId: "88", stopLoss: null, takeProfit: null,
+      tradeData: { symbolId: 10, volume: 1000, tradeSide: 1 }
+    }],
+    storedPosition: {
+      positionId: "88",
+      position: {
+        symbolId: 10, side: "BUY", volume: 1000,
+        entryPrice: 1.1, stopLoss: 1.09, takeProfit: 1.13,
+        emergencyClosePending: true
+      }
+    }
+  });
+  assert.equal(result.safe, true);
+  assert.equal(result.state, "POSITION_RECONCILED");
+});
+
 test("multiple broker positions and malformed snapshots fail closed", () => {
   assert.equal(reconcileCTraderPositionState({
     brokerPositions: [brokerPosition, brokerPosition], storedPosition

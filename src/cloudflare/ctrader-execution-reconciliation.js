@@ -63,10 +63,13 @@ export function reconcileCTraderPositionState({ brokerPositions, storedPosition 
   if (brokerSymbolId !== storedSymbolId) mismatches.push("SYMBOL");
   if (!brokerSide || brokerSide !== storedSide) mismatches.push("SIDE");
   if (Math.abs(brokerVolume - storedVolume) > 0.000001) mismatches.push("VOLUME");
-  if (!(brokerStop > 0) || !(brokerTarget > 0)) mismatches.push("BROKER_PROTECTION_MISSING");
-  if (!(storedStop > 0) || !(storedTarget > 0)) mismatches.push("D1_PROTECTION_MISSING");
-  if (storedStop > 0 && Math.abs(brokerStop - storedStop) > 1e-8) mismatches.push("STOP_LOSS");
-  if (storedTarget > 0 && Math.abs(brokerTarget - storedTarget) > 1e-8) mismatches.push("TAKE_PROFIT");
+  const emergencyClosePending = stored.emergencyClosePending === true;
+  if (!emergencyClosePending) {
+    if (!(brokerStop > 0) || !(brokerTarget > 0)) mismatches.push("BROKER_PROTECTION_MISSING");
+    if (!(storedStop > 0) || !(storedTarget > 0)) mismatches.push("D1_PROTECTION_MISSING");
+    if (storedStop > 0 && Math.abs(brokerStop - storedStop) > 1e-8) mismatches.push("STOP_LOSS");
+    if (storedTarget > 0 && Math.abs(brokerTarget - storedTarget) > 1e-8) mismatches.push("TAKE_PROFIT");
+  }
 
   if (mismatches.length) {
     return { safe: false, reason: "BROKER_D1_POSITION_MISMATCH", mismatches, brokerPositionId: brokerId, storedPositionId: storedId };
