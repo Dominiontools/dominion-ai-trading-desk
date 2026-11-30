@@ -1,10 +1,10 @@
-import { verifyCloudflareAccessRequest } from "../../../../../src/cloudflare/cloudflare-access-auth.js";
+import { verifyAdminSession } from "../../../../../src/cloudflare/dominion-admin-auth.js";
 import { getCTraderRuntimeEnv } from "../../../../../src/cloudflare/next-runtime";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-/** Dashboard-only read endpoint. Protect this route with Cloudflare Access. */
+/** Dashboard-only read endpoint. Requires a signed Dominion administrator session. */
 export async function GET(request: Request) {
   const env = getCTraderRuntimeEnv();
   if (!env.CTRADER_DB) {
@@ -12,15 +12,10 @@ export async function GET(request: Request) {
       status: 503, headers: { "cache-control": "no-store" }
     });
   }
-  const auth = await verifyCloudflareAccessRequest({
-    request,
-    issuer: env.CF_ACCESS_ISSUER ?? "",
-    audience: env.CF_ACCESS_AUD ?? "",
-    allowedEmail: env.CTRADER_CONTROL_EMAIL ?? ""
-  });
+  const auth = await verifyAdminSession(request, env.DOMINION_SESSION_SECRET ?? "");
   if (!auth.ok) {
     return Response.json({ ok: false, error: auth.error }, {
-      status: auth.error === "ACCESS_AUTH_REQUIRED" ? 401 : 403,
+      status: auth.error === "ADMIN_AUTH_REQUIRED" || auth.error === "ADMIN_SESSION_EXPIRED" ? 401 : 403,
       headers: { "cache-control": "no-store" }
     });
   }
