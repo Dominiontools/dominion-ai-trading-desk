@@ -69,10 +69,14 @@ export default function CTraderEngineControls() {
       setMessage("Enter at least one broker symbol.");
       return;
     }
+    if (!cloudBackendConfigured()) {
+      setMessage("Cloud backend is not configured. Demo engine controls are unavailable until the HTTPS Worker address is added.");
+      return;
+    }
     setBusy(true);
     setMessage("");
     try {
-      const response = await fetch(CONTROL_URL, {
+      const response = await fetch(cloudApiUrl(CONTROL_PATH), {
         method: "POST",
         credentials: "include",
         headers: { "content-type": "application/json", "x-dominion-nonce": crypto.randomUUID() },
