@@ -17,7 +17,7 @@
 5. [x] Add Access-protected, replay-resistant controls that allow demo automation only after verified cTrader trading permission and explicit confirmation; live trading remains locked.
 6. [x] Port the cTrader demo strategy and risk precheck, one-shot durable order submission, exact broker fill confirmation, protected-position persistence, partial exits, break-even management, emergency close, and interrupted-fill recovery.
 7. [x] Add a five-minute Cloudflare Cron entrypoint that invokes the short-lived cTrader demo cycle; the Worker opens and closes a broker WebSocket per cycle rather than relying on a persistent socket.
-8. [ ] Connect the Android crypto bridge to authenticated Next.js API routes without moving the continuous scanner out of the phone runtime.
+8. [~] Add a signed, replay-resistant phone status receiver and Access-protected dashboard read route; native Android sender and Keystore provisioning remain outstanding.
 9. [ ] Validate the full cTrader flow against the actual demo account and complete the Android crypto relay smoke test.
 10. [ ] Configure Cloudflare D1, Access policy, and runtime secrets after source validation; obtain explicit approval before the one final production deployment.
 
@@ -35,7 +35,7 @@ The control route deliberately rejects `enabled: true` with `CTRADER_EXECUTION_R
 
 ## Android compatibility
 
-The existing Capacitor/Vite build is retained temporarily as a compatibility build while the Next.js server application is migrated. `npm run build:legacy` and `npm run android:build-web` are transitional only; the production web application build is `npm run build` (Next.js). Do not remove the legacy entry point until the native bridge has a verified Next.js-compatible packaging strategy and an APK smoke test.
+The existing Capacitor/Vite build is retained temporarily as the Android compatibility build. `npm run build:legacy` validates the `dist/` bundle used by Capacitor; the production web application build is `npm run build` (Next.js). The APK workflow currently generates the Capacitor Android project and builds a debug APK from this legacy bundle. Do not remove the legacy entry point until the native bridge has a verified Next.js-compatible packaging strategy and an APK smoke test.
 
 ## Validation and deployment safety
 
@@ -49,3 +49,4 @@ The custom Worker entrypoint delegates HTTP requests to the generated OpenNext h
 The cycle remains paused by default. The Access-protected control route can enable **demo automation only** after the server has verified the cTrader trading scope for a demo account and the operator explicitly confirms. Live trading is always forced false. A successful build does not mean a real broker test has passed.
 
 Before the first deployment, create a Cloudflare D1 database and apply `cloudflare/migrations/0001_initial_schema.sql` followed by `0002_execution_recovery.sql`. Bind that database as `CTRADER_DB` in the Worker configuration. Configure the cTrader OAuth client ID, client secret, redirect URI, and token-encryption key as runtime secrets/variables, plus the Cloudflare Access issuer, audience, and operator email. None of these bindings or secrets have been configured by this migration work yet.
+\n\n## Phone bridge receiver\n\nThe development branch now contains an HMAC-SHA256 authenticated phone status receiver at `POST /api/crypto/phone/status`, with timestamp validation, D1 nonce replay protection, a strict telemetry allowlist, and an Access-protected read route. Apply `0003_crypto_phone_bridge.sql` and configure the separate `CRYPTO_PHONE_BRIDGE_SECRET` only after source validation. The Android native sender, Keystore provisioning UI, and real-device relay smoke test are not complete. See `docs/CRYPTO_PHONE_CLOUD_BRIDGE.md`.\n
