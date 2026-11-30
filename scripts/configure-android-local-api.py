@@ -321,6 +321,12 @@ public class TradingEngineService extends Service {
             String binanceRecoveryJson = "{\"status\":\"SKIPPED\",\"halted\":true,\"orders_enabled\":false}";
             String[] binanceCredentials = null;
             boolean binanceOrdersEnabled = false;
+            String[] phoneBridgeConfig = null;
+            try {
+                phoneBridgeConfig = vault.loadPhoneBridgeConfig();
+            } catch (Exception bridgeError) {
+                Log.w(TAG, "Phone telemetry bridge configuration could not be loaded; local engine remains available.");
+            }
             if (vault.hasCredentials()) {
                 try {
                     binanceCredentials = vault.loadForNativeUse();
@@ -343,11 +349,17 @@ public class TradingEngineService extends Service {
             try {
                 result = module.callAttr("start_embedded",
                     getFilesDir().getAbsolutePath(), 8766, binanceRecoveryJson,
-                    binanceApiKey, binanceApiSecret, binanceOrdersEnabled);
+                    binanceApiKey, binanceApiSecret, binanceOrdersEnabled,
+                    phoneBridgeConfig == null ? "" : phoneBridgeConfig[0],
+                    phoneBridgeConfig == null ? "" : phoneBridgeConfig[1]);
             } finally {
                 if (binanceCredentials != null) {
                     binanceCredentials[0] = null;
                     binanceCredentials[1] = null;
+                }
+                if (phoneBridgeConfig != null) {
+                    phoneBridgeConfig[0] = null;
+                    phoneBridgeConfig[1] = null;
                 }
             }
             running = true;
