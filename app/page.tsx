@@ -3,7 +3,8 @@
 import App from "../src/App";
 import CTraderConnection from "../src/CTraderConnection";
 import CryptoPhoneCloudStatus from "../src/CryptoPhoneCloudStatus";
+import DominionAdminGate from "../src/DominionAdminGate";
 
 export default function HomePage() {
-  return <><App /><CryptoPhoneCloudStatus /><CTraderConnection /></>;
+  return <DominionAdminGate><App /><CryptoPhoneCloudStatus /><CTraderConnection /></DominionAdminGate>;
 }
