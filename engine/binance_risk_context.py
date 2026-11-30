@@ -56,6 +56,10 @@ class BinanceRiskContextProvider:
         account = self.client.account()
         if not isinstance(account, dict) or account.get("canTrade") is not True:
             raise PermissionError("Binance account does not confirm trading permission.")
+        if account.get("canWithdraw") is not False:
+            raise PermissionError(
+                "Binance Testnet key must have withdrawals disabled before order automation."
+            )
         balances = account.get("balances")
         if not isinstance(balances, list):
             raise ValueError("Binance account balances are missing.")
