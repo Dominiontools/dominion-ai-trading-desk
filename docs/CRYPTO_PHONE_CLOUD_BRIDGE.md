@@ -28,9 +28,12 @@ The HMAC secret is a separate bridge secret, never a Binance key or cTrader OAut
 
 The development branch now includes a Python HMAC sender, a 30-second optional heartbeat loop, Android Keystore storage using a dedicated encryption-key alias, and Settings controls to save/clear the HTTPS endpoint and bridge secret. The Android foreground service loads the secret natively and passes it only to the embedded Python sender; it is never returned to JavaScript. The app must be stopped and restarted after changing bridge settings. These source changes are not yet a verified phone connection: do not treat the bridge as connected until the APK builds and a real-device relay smoke test succeeds.
 
-## API
+## API and Access boundary
 
-- `POST /api/crypto/phone/status`: HMAC-authenticated phone snapshot receiver.
-- `GET /api/crypto/phone/status`: Cloudflare Access-protected dashboard read endpoint.
+- `POST /api/crypto/phone/status`: HMAC-authenticated phone snapshot receiver. Do **not** protect this route with Cloudflare Access; the phone cannot carry the administrator's Access browser session. Its HMAC, timestamp, nonce, payload allowlist and D1 replay checks are its authentication boundary.
+- `GET /api/crypto/phone/read`: Cloudflare Access-protected dashboard read endpoint. Restrict Access to the single approved operator email.
+- `/operator/ctrader` and cTrader control routes: protect with Cloudflare Access.
+
+The write and read operations intentionally use different paths so an Access policy on the dashboard read endpoint cannot block phone heartbeats. Do not create a broad Access bypass for the Worker hostname and do not apply an Access-only policy to the HMAC POST endpoint.
 
 A phone heartbeat is status telemetry only. It cannot enable/disable Testnet orders or change trading configuration. Binance Testnet order execution remains local to the Android foreground service and subject to its separate on-device safety gates.
