@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { PauseCircle, PlayCircle, RefreshCw, Save, ShieldCheck } from "lucide-react";
 import { cloudApiUrl, cloudBackendConfigured } from "./cloud-api";
+import { Capacitor } from "@capacitor/core";
+import { Browser } from "@capacitor/browser";
 
 type EngineStatus = {
   status?: string;
@@ -34,6 +36,19 @@ export default function CTraderEngineControls() {
   const [useSessionFilter, setUseSessionFilter] = useState(true);
   const [riskPerTradePct, setRiskPerTradePct] = useState(0.5);
   const [dailyLossLimitPct, setDailyLossLimitPct] = useState(2);
+  const isNativeApp = Capacitor.isNativePlatform();
+
+  const openSecureOperator = async () => {
+    if (!cloudBackendConfigured()) {
+      setMessage("The HTTPS Cloudflare backend address has not been added to this app build yet.");
+      return;
+    }
+    try {
+      await Browser.open({ url: cloudApiUrl("/operator/ctrader"), presentationStyle: "popover" });
+    } catch {
+      setMessage("Could not open the secure cTrader control page.");
+    }
+  };
 
   const refresh = useCallback(async () => {
     try {
@@ -55,13 +70,13 @@ export default function CTraderEngineControls() {
     } finally {
       setLoading(false);
     }
-  }, [dirty]);
+  }, [dirty, isNativeApp]);
 
   useEffect(() => {
     void refresh();
     const timer = window.setInterval(() => void refresh(), 30000);
     return () => window.clearInterval(timer);
-  }, [refresh]);
+  }, [refresh, isNativeApp]);
 
   const submitConfig = async (enabled: boolean) => {
     const symbols = symbolsInput.split(",").map((item) => item.trim()).filter(Boolean);
@@ -119,6 +134,8 @@ export default function CTraderEngineControls() {
     )) return;
     await submitConfig(nextEnabled);
   };
+
+  if (isNativeApp) return <section className="agent-runtime-list ctrader-engine-panel">\n    <div className="decision-list-head"><b>CTRADER / PEPPERSTONE DEMO ENGINE</b><span>SECURE BROWSER CONTROL</span></div>\n    <p className="panel-foot">For security, engine settings are managed in the Cloudflare Access-protected operator page. The APK does not store or bypass your operator login.</p>\n    <button type="button" className="engine-start" onClick={() => void openSecureOperator()} disabled={!cloudBackendConfigured()}>Open secure cTrader controls</button>\n    <small className="engine-control-state">{message || (!cloudBackendConfigured() ? "Waiting for the final HTTPS Cloudflare Worker address to be configured in this build." : "Sign in through Cloudflare Access in the browser to view status and manage demo-only settings.")}</small>\n  </section>;
 
   const enabled = status?.enabled === true;
   const authorized = status?.tradingAuthorized === true;
