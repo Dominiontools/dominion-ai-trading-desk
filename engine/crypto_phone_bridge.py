@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import re
 import secrets
 import time
 import urllib.error
@@ -99,7 +100,7 @@ def signature_headers(secret: str, raw_body: str, *, timestamp=None, nonce=None)
     nonce = nonce or secrets.token_urlsafe(32)
     if not timestamp.isdigit() or len(timestamp) != 10:
         raise ValueError("Phone bridge timestamp must be 10-digit Unix seconds.")
-    if not isinstance(nonce, str) or not 32 <= len(nonce) <= 128:
+    if not isinstance(nonce, str) or not re.fullmatch(r"[A-Za-z0-9_-]{32,128}", nonce):
         raise ValueError("Phone bridge nonce length is invalid.")
     message = (timestamp + "\n" + nonce + "\n" + raw_body).encode("utf-8")
     signature = hmac.new(secret.encode("utf-8"), message, hashlib.sha256).hexdigest()
@@ -124,7 +125,11 @@ def send_phone_snapshot(url: str, secret: str, status: dict, *, timeout=8, opene
         raise ValueError("Phone status snapshot exceeds the allowed size.")
     headers = signature_headers(secret, raw_body)
     request = urllib.request.Request(url, data=raw_body.encode("utf-8"), headers=headers, method="POST")
-    client = opener or urllib.request.build_opener(urllib.request.HTTPHandler(), urllib.request.HTTPSHandler())
+    class RejectRedirects(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, request, response, code, message, headers, new_url):
+            raise urllib.error.HTTPError(request.full_url, code, "Redirects are not allowed for signed phone telemetry.", headers, response)
+
+    client = opener or urllib.request.build_opener(RejectRedirects())
     try:
         response = client.open(request, timeout=timeout)
         with response:
