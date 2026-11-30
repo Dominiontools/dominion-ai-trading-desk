@@ -1,6 +1,13 @@
 import { reconcileCTraderDemoCycle } from "./ctrader-demo-cycle-preflight.js";
 import { evaluateCTraderDemoStrategyCycle } from "./ctrader-demo-strategy-cycle.js";
 import { submitAndConfirmCTraderDemoOrder } from "./ctrader-order-execution.js";
+import { manageCTraderDemoPosition } from "./ctrader-demo-position-management.js";
+import { calculateDailyRisk } from "./ctrader-risk.js";
+import { readCTraderActivePosition } from "./ctrader-execution-recovery-store.js";
+
+function utcDayStart(now) {
+  return Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+}
 
 function makeClientOrderId() {
   return `dominion_${crypto.randomUUID().replace(/-/g, "")}`;
@@ -48,7 +55,32 @@ export async function runCTraderDemoStrategyCycle({
 }) {
   return reconcileCTraderDemoCycle({
     ...options,
-    runCycle: async ({ db, session, accountId, config, nowMs }) => {
+    runCycle: async ({ db, session, accountId, config, nowMs, position, brokerState }) => {
+      if (position.state === "POSITION_RECONCILED") {
+        const active = await readCTraderActivePosition(db, accountId);
+        const brokerPosition = brokerState.positions[0];
+        if (!active || active.positionId !== String(brokerPosition?.positionId ?? "")) {
+          return { safe: false, status: "BLOCKED", reason: "ACTIVE_POSITION_RELOAD_MISMATCH" };
+        }
+        const symbolId = Number(active.position.symbolId);
+        const dayStart = utcDayStart(new Date(nowMs));
+        const [trader, assets, deals, cashFlows, symbol, spot] = await Promise.all([
+          session.trader(), session.assets(), session.deals(dayStart, nowMs),
+          session.cashFlows(dayStart, nowMs), session.symbolDetails(symbolId), session.spot(symbolId)
+        ]);
+        const depositAsset = new Map(assets.map(item => [
+          String(item.assetId), String(item.name ?? "").toUpperCase()
+        ])).get(String(trader.depositAssetId ?? ""));
+        if (depositAsset !== "USD" || !deals || deals.hasMore === true ||
+            !Array.isArray(deals.deals) || !Array.isArray(cashFlows)) {
+          return { safe: false, status: "BLOCKED", reason: "POSITION_DAILY_RISK_CONTEXT_UNAVAILABLE" };
+        }
+        const daily = calculateDailyRisk(trader.balance, Number(trader.moneyDigits), deals.deals, cashFlows);
+        return manageCTraderDemoPosition({
+          db, session, accountId, activePosition: active, brokerPosition,
+          symbol, spot, daily, dailyLossLimitPct: config.dailyLossLimitPct, nowMs
+        });
+      }
       const evaluation = await evaluateStrategy({ session, config, nowMs });
       if (!evaluation || typeof evaluation !== "object") {
         throw new Error("CTRADER_STRATEGY_EVALUATION_INVALID");
