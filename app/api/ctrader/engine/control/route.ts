@@ -2,7 +2,7 @@ import { consumeRequestNonce } from "../../../../../src/cloudflare/ctrader-d1-st
 import { canEnableCTraderDemoAutomation, validateCTraderEngineConfig } from "../../../../../src/cloudflare/ctrader-control-config.js";
 import { readCTraderEngineStatus } from "../../../../../src/cloudflare/ctrader-engine-status-store.js";
 import { readCTraderEngineConfig, saveCTraderEngineConfig } from "../../../../../src/cloudflare/ctrader-engine-config-store.js";
-import { verifyCloudflareAccessRequest } from "../../../../../src/cloudflare/cloudflare-access-auth.js";
+import { isSameOriginRequest, verifyAdminSession } from "../../../../../src/cloudflare/dominion-admin-auth.js";
 import { getCTraderRuntimeEnv } from "../../../../../src/cloudflare/next-runtime";
 
 export const runtime = "nodejs";
@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 export async function POST(request: Request) {
   const url = new URL(request.url);
   const origin = request.headers.get("origin");
-  if (!origin || origin !== url.origin) {
+  if (!origin || (origin !== url.origin && origin !== "https://localhost")) {
     return Response.json({ ok: false, error: "SAME_ORIGIN_REQUEST_REQUIRED" }, { status: 403 });
   }
 
@@ -20,15 +20,10 @@ export async function POST(request: Request) {
     return Response.json({ ok: false, error: "CTRADER_STORAGE_UNAVAILABLE" }, { status: 503 });
   }
 
-  const auth = await verifyCloudflareAccessRequest({
-    request,
-    issuer: env.CF_ACCESS_ISSUER ?? "",
-    audience: env.CF_ACCESS_AUD ?? "",
-    allowedEmail: env.CTRADER_CONTROL_EMAIL ?? ""
-  });
+  const auth = await verifyAdminSession(request, env.DOMINION_SESSION_SECRET ?? "");
   if (!auth.ok) {
     return Response.json({ ok: false, error: auth.error }, {
-      status: auth.error === "ACCESS_AUTH_REQUIRED" ? 401 : 403,
+      status: auth.error === "ADMIN_AUTH_REQUIRED" || auth.error === "ADMIN_SESSION_EXPIRED" ? 401 : 403,
       headers: { "cache-control": "no-store" }
     });
   }
