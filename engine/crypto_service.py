@@ -32,6 +32,7 @@ from engine.binance_daily_loss import BinanceDailyLossLedger
 from engine.binance_risk_context import BinanceRiskContextProvider
 from engine.binance_signal_router import BinanceTestnetSignalRouter
 from engine.risk_execution import BinanceTestnetRiskGate
+from engine.crypto_phone_bridge import heartbeat_loop
 
 _runtime_lock = threading.RLock()
 _runtime_stop: threading.Event | None = None
@@ -791,13 +792,14 @@ def _runtime_config(
     api_port = port if port is not None else int(os.getenv("DOMINION_CRYPTO_API_PORT", "8766"))
     server = create_server(str(log_path), status_provider=status_provider,
                            host="127.0.0.1", port=api_port)
-    return stop_event, server, monitor_loop, agent_feed_loop, strategy_loop, state, symbols, arbitrage_symbols, interval, testnet_position_monitor_loop
+    return stop_event, server, monitor_loop, agent_feed_loop, strategy_loop, state, symbols, arbitrage_symbols, interval, testnet_position_monitor_loop, status_provider
 
 
 def start_embedded(
     data_dir: str, port: int = 8766,
     binance_recovery_json: str = "", binance_api_key: str = "",
     binance_api_secret: str = "", binance_testnet_orders_enabled: bool = False,
+    phone_bridge_url: str = "", phone_bridge_secret: str = "",
 ) -> dict:
     """Start the Python engine for the Android foreground service; return immediately."""
     global _runtime_stop, _runtime_server, _runtime_threads, _runtime_state
@@ -806,7 +808,7 @@ def start_embedded(
             return {"started": True, "already_running": True, "port": _runtime_server.server_address[1]}
         Path(data_dir).mkdir(parents=True, exist_ok=True)
         try:
-            stop_event, server, monitor_loop, agent_feed_loop, strategy_loop, state, symbols, arbitrage_symbols, interval, testnet_position_monitor_loop = _runtime_config(
+            stop_event, server, monitor_loop, agent_feed_loop, strategy_loop, state, symbols, arbitrage_symbols, interval, testnet_position_monitor_loop, status_provider = _runtime_config(
                 data_dir, port, binance_api_key,
                 binance_api_secret, binance_testnet_orders_enabled,
             )
@@ -871,8 +873,17 @@ def start_embedded(
             daemon=True,
         )
         api_thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.5}, daemon=True)
+        phone_bridge_worker = None
+        if phone_bridge_url and phone_bridge_secret:
+            phone_bridge_worker = threading.Thread(
+                target=heartbeat_loop,
+                args=(stop_event, status_provider, phone_bridge_url, phone_bridge_secret),
+                name="dominion-phone-cloud-heartbeat", daemon=True,
+            )
         _runtime_stop, _runtime_server = stop_event, server
         _runtime_threads = [worker, agent_worker, strategy_worker, testnet_monitor_worker, api_thread]
+        if phone_bridge_worker is not None:
+            _runtime_threads.append(phone_bridge_worker)
         _runtime_state = state
         worker.start()
         agent_worker.start()
@@ -880,6 +891,8 @@ def start_embedded(
         if state["binance_testnet_execution"]["enabled"]:
             testnet_monitor_worker.start()
         api_thread.start()
+        if phone_bridge_worker is not None:
+            phone_bridge_worker.start()
         return {"started": True, "already_running": False,
                 "port": server.server_address[1], "symbols": list(symbols),
                 "arbitrage_symbols": list(arbitrage_symbols),
