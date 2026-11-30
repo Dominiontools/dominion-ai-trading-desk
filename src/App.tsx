@@ -15,6 +15,9 @@ interface TradingEngineBridge {
   binanceTestnetOrdersEnabled(): Promise<{ enabled: boolean }>;
   setBinanceTestnetOrdersEnabled(options: { enabled: boolean }): Promise<{ enabled: boolean }>;
   requestBinanceEmergencyClose(options: { symbol: string; orderListId: string }): Promise<{ status?: string; halted?: boolean; orders_enabled?: boolean; environment?: string; detail?: string }>;
+  savePhoneBridgeConfig(options: { endpoint: string; secret: string }): Promise<{ saved: boolean; storage: string }>;
+  phoneBridgeConfigStatus(): Promise<{ configured: boolean; endpoint: string }>;
+  clearPhoneBridgeConfig(): Promise<{ cleared: boolean }>;
 }
 const TradingEngine = registerPlugin<TradingEngineBridge>("TradingEngine");
 
@@ -123,6 +126,11 @@ function CryptoMonitorPanel({ settingsOnly = false }: { settingsOnly?: boolean }
   const [lastUpdated, setLastUpdated] = useState("");
   const [testnetApiKey, setTestnetApiKey] = useState("");
   const [testnetApiSecret, setTestnetApiSecret] = useState("");
+  const [phoneBridgeEndpoint, setPhoneBridgeEndpoint] = useState("");
+  const [phoneBridgeSecret, setPhoneBridgeSecret] = useState("");
+  const [phoneBridgeConfigured, setPhoneBridgeConfigured] = useState(false);
+  const [phoneBridgeMessage, setPhoneBridgeMessage] = useState("Phone-to-cloud status bridge is not configured.");
+  const [phoneBridgeBusy, setPhoneBridgeBusy] = useState(false);
   const [credentialSaved, setCredentialSaved] = useState(false);
   const [credentialMessage, setCredentialMessage] = useState("Credentials not saved");
   const [credentialBusy, setCredentialBusy] = useState(false);
@@ -143,11 +151,15 @@ function CryptoMonitorPanel({ settingsOnly = false }: { settingsOnly?: boolean }
     if (!isNativeApp) return;
     void Promise.all([
       TradingEngine.binanceTestnetCredentialStatus(),
-      TradingEngine.binanceTestnetOrdersEnabled()
-    ]).then(([binance, automation]) => {
+      TradingEngine.binanceTestnetOrdersEnabled(),
+      TradingEngine.phoneBridgeConfigStatus()
+    ]).then(([binance, automation, bridge]) => {
       setCredentialSaved(binance.saved);
       setCredentialMessage(binance.saved ? "Encrypted credentials are stored on this phone." : "Credentials not saved");
       setTestnetAutomationEnabled(automation.enabled);
+      setPhoneBridgeEndpoint(bridge.endpoint || "");
+      setPhoneBridgeConfigured(bridge.configured);
+      setPhoneBridgeMessage(bridge.configured ? "Bridge secret is encrypted in a separate Android Keystore key." : "Phone-to-cloud status bridge is not configured.");
       setTestnetAutomationMessage(automation.enabled ? "Testnet automation is enabled. The engine must be running to act on new signals." : "Automated Testnet orders are OFF.");
     }).catch(() => {
       setCredentialMessage("Secure storage status unavailable");
@@ -173,6 +185,39 @@ function CryptoMonitorPanel({ settingsOnly = false }: { settingsOnly?: boolean }
       setCredentialBusy(false);
     }
   }, [isNativeApp, testnetApiKey, testnetApiSecret]);
+
+  const savePhoneBridge = useCallback(async () => {
+    if (!isNativeApp || !phoneBridgeEndpoint.trim() || !phoneBridgeSecret.trim()) return;
+    setPhoneBridgeBusy(true);
+    setPhoneBridgeMessage("Encrypting the separate bridge secret on this phone…");
+    try {
+      const result = await TradingEngine.savePhoneBridgeConfig({
+        endpoint: phoneBridgeEndpoint.trim(), secret: phoneBridgeSecret.trim()
+      });
+      setPhoneBridgeConfigured(result.saved);
+      setPhoneBridgeSecret("");
+      setPhoneBridgeMessage("Saved in a separate Android Keystore key. Stop and restart the phone engine to activate the heartbeat.");
+    } catch {
+      setPhoneBridgeMessage("Could not save bridge settings. Use the exact HTTPS endpoint and a 32–512 character secret.");
+    } finally {
+      setPhoneBridgeBusy(false);
+    }
+  }, [isNativeApp, phoneBridgeEndpoint, phoneBridgeSecret]);
+
+  const clearPhoneBridge = useCallback(async () => {
+    if (!isNativeApp) return;
+    setPhoneBridgeBusy(true);
+    try {
+      await TradingEngine.clearPhoneBridgeConfig();
+      setPhoneBridgeConfigured(false);
+      setPhoneBridgeSecret("");
+      setPhoneBridgeMessage("Phone bridge endpoint and its separate encryption key were cleared.");
+    } catch {
+      setPhoneBridgeMessage("Could not clear phone bridge settings.");
+    } finally {
+      setPhoneBridgeBusy(false);
+    }
+  }, [isNativeApp]);
 
   const checkTestnetAccount = useCallback(async () => {
     if (!isNativeApp || !credentialSaved) return;
@@ -446,6 +491,17 @@ function CryptoMonitorPanel({ settingsOnly = false }: { settingsOnly?: boolean }
         </> : <div className="decision-empty"><div><b>Account check failed</b><span>{testnetAccount.error || "The exchange did not confirm the account."}{testnetAccount.exchange_code ? " (Exchange code " + testnetAccount.exchange_code + ")" : ""}</span></div></div>}
       </div>}
     </div>}
+      <div className="decision-list">
+        <div className="decision-list-head"><b>PHONE-TO-CLOUD STATUS BRIDGE</b><span>{phoneBridgeConfigured ? "SECRET ENCRYPTED" : "NOT CONFIGURED"}</span></div>
+        <div className="panel-foot">Optional telemetry only. The phone sends an allowlisted status snapshot every 30 seconds over HTTPS. The bridge secret is stored under a separate Android Keystore key; it is never sent back to this screen. This does not enable cloud trading or send trading commands.</div>
+        <input aria-label="Cloudflare phone bridge HTTPS endpoint" type="url" autoComplete="off" placeholder="https://your-domain.example/api/crypto/phone/status" value={phoneBridgeEndpoint} onChange={event => setPhoneBridgeEndpoint(event.target.value)} disabled={!isNativeApp || phoneBridgeBusy} />
+        <input aria-label="Phone bridge shared secret" type="password" autoComplete="new-password" placeholder="Separate 32–512 character bridge secret" value={phoneBridgeSecret} onChange={event => setPhoneBridgeSecret(event.target.value)} disabled={!isNativeApp || phoneBridgeBusy} />
+        <div className="engine-control-actions">
+          <button className="engine-start" onClick={() => void savePhoneBridge()} disabled={!isNativeApp || phoneBridgeBusy || !phoneBridgeEndpoint.trim() || !phoneBridgeSecret.trim()}>{phoneBridgeBusy ? "Saving…" : "Save encrypted bridge settings"}</button>
+          <button className="engine-stop" onClick={() => void clearPhoneBridge()} disabled={!isNativeApp || phoneBridgeBusy || !phoneBridgeConfigured}>Clear bridge</button>
+        </div>
+        <small className="engine-control-state">{isNativeApp ? phoneBridgeMessage : "Available only in the Android app."}</small>
+      </div>
     {!settingsOnly && <>
     <div className="crypto-summary">
       <div><small>ENGINE</small><b>{engine}</b></div>
