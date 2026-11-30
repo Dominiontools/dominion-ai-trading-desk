@@ -59,8 +59,14 @@ class FakeLifecycle:
             "operator_action_required": not self.protected,
         }
 
-    def emergency_flatten(self, *, symbol, list_client_order_id, reference_price):
-        self.emergency_call = (symbol, list_client_order_id, reference_price)
+    def emergency_flatten(
+        self, *, symbol, list_client_order_id, reference_price,
+        protection_failure_authorized=False,
+    ):
+        self.emergency_call = (
+            symbol, list_client_order_id, reference_price,
+            protection_failure_authorized,
+        )
         return {
             "status": "EMERGENCY_FLAT_CONFIRMED",
             "halted": True,
@@ -179,7 +185,7 @@ def test_router_never_reports_protected_when_lifecycle_cannot_confirm_it():
     assert result["halted"] is True
     assert result["operator_action_required"] is True
     assert result["emergency_close"]["status"] == "EMERGENCY_FLAT_CONFIRMED"
-    assert lifecycle.emergency_call == ("BTCUSDT", "dominion123", "100.0")
+    assert lifecycle.emergency_call == ("BTCUSDT", "dominion123", "100.0", True)
 
 
 
