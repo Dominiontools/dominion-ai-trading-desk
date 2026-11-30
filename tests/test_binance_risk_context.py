@@ -8,8 +8,9 @@ from engine.binance_daily_loss import BinanceDailyLossLedger
 
 
 class AccountClient:
-    def __init__(self, can_trade=True, btc_free="0", eth_free="0", free_usdt="250.00", locked_usdt="10.00", open_orders=None):
+    def __init__(self, can_trade=True, can_withdraw=False, btc_free="0", eth_free="0", free_usdt="250.00", locked_usdt="10.00", open_orders=None):
         self.can_trade = can_trade
+        self.can_withdraw = can_withdraw
         self.btc_free = btc_free
         self.eth_free = eth_free
         self.free_usdt = free_usdt
@@ -19,6 +20,7 @@ class AccountClient:
     def account(self):
         return {
             "canTrade": self.can_trade,
+            "canWithdraw": self.can_withdraw,
             "balances": [
                 {"asset": "USDT", "free": self.free_usdt, "locked": self.locked_usdt},
                 {"asset": "BTC", "free": self.btc_free, "locked": "0"},
@@ -149,6 +151,14 @@ def test_provider_requires_confirmed_account_trade_permission(tmp_path):
     ledger = BinanceDailyLossLedger(tmp_path / "loss.jsonl")
     with pytest.raises(PermissionError, match="trading permission"):
         provider(AccountClient(can_trade=False), clean_recovery(), ledger).snapshot()
+
+
+def test_provider_blocks_when_testnet_withdrawal_permission_is_enabled(tmp_path):
+    ledger = BinanceDailyLossLedger(tmp_path / "loss.jsonl")
+    with pytest.raises(PermissionError, match="withdrawals disabled"):
+        provider(
+            AccountClient(can_withdraw=True), clean_recovery(), ledger,
+        ).snapshot()
 
 
 def test_provider_blocks_when_daily_loss_ledger_is_corrupt(tmp_path):
