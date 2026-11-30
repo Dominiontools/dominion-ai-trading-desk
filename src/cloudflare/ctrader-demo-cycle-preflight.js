@@ -166,7 +166,7 @@ export async function reconcileCTraderDemoCycle({
       if (typeof runCycle !== "function") throw new Error("Invalid cTrader cycle callback.");
       const cycleResult = await runCycle({
         db, env, session, accountId: token.accountId, config,
-        position: positionState, brokerState, nowMs
+        position: positionState, storedPosition, brokerState, nowMs
       });
       if (!cycleResult || typeof cycleResult !== "object" || Array.isArray(cycleResult)) {
         throw new Error("cTrader cycle callback must return a result object.");

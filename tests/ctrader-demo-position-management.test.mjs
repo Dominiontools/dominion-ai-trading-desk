@@ -15,7 +15,7 @@ const brokerPosition = (overrides = {}) => ({
   ...overrides
 });
 const symbol = { digits: 5, minVolume: 1000, stepVolume: 1000 };
-function harness({ state = baseState, broker = brokerPosition(), spot = { bid: 1_115_000, ask: 1_115_100, timestamp: nowMs }, session = {} } = {}) {
+function harness({ state = baseState, broker = brokerPosition(), spot = { bid: 111_500, ask: 111_510, timestamp: nowMs }, session = {} } = {}) {
   const calls = [];
   const db = {};
   const result = manageCTraderDemoPosition({
