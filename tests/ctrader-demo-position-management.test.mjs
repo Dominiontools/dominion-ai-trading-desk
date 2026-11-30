@@ -15,7 +15,7 @@ const brokerPosition = (overrides = {}) => ({
   ...overrides
 });
 const symbol = { digits: 5, minVolume: 1000, stepVolume: 1000 };
-function harness({ state = baseState, broker = brokerPosition(), spot = { bid: 111_500, ask: 111_510, timestamp: nowMs }, session = {} } = {}) {
+function harness({ state = baseState, broker = brokerPosition(), spot = { bid: 110_500, ask: 110_510, timestamp: nowMs }, session = {} } = {}) {
   const calls = [];
   const db = {};
   const result = manageCTraderDemoPosition({
@@ -44,4 +44,94 @@ test("keeps an existing protected position unchanged when targets are not reache
   const output = await result;
   assert.equal(output.status, "POSITION_OPEN_PROTECTED");
   assert.deepEqual(calls, []);
+});
+
+function fakeD1() {
+  return {
+    prepare() {
+      return {
+        bind() {
+          return {
+            async run() { return { meta: { changes: 1 } }; }
+          };
+        }
+      };
+    }
+  };
+}
+
+test("moves stop to break-even only after broker confirms the protection amendment", async () => {
+  const broker = brokerPosition();
+  const calls = [];
+  const result = await manageCTraderDemoPosition({
+    db: fakeD1(),
+    session: {
+      async amendProtection(id, stop, target) {
+        calls.push(["amend", id, stop, target]);
+        broker.stopLoss = stop;
+        broker.takeProfit = target;
+      },
+      async reconcile() { return { positions: [broker] }; }
+    },
+    accountId: "123456",
+    activePosition: { positionId: "777", position: baseState },
+    brokerPosition: broker,
+    symbol,
+    spot: { bid: 111_500, ask: 111_510, timestamp: nowMs },
+    nowMs
+  });
+  assert.equal(result.status, "BREAKEVEN_PROTECTION_CONFIRMED");
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0][2], 1.1);
+});
+
+test("persists a 2R scale-out target before closing and verifies the remainder", async () => {
+  const broker = brokerPosition();
+  const calls = [];
+  const result = await manageCTraderDemoPosition({
+    db: fakeD1(),
+    session: {
+      async closePosition(id, volume) {
+        calls.push(["close", id, volume]);
+        broker.tradeData.volume -= volume;
+      },
+      async amendProtection(id, stop, target) {
+        calls.push(["amend", id, stop, target]);
+        broker.stopLoss = stop;
+        broker.takeProfit = target;
+      },
+      async reconcile() { return { positions: [broker] }; }
+    },
+    accountId: "123456",
+    activePosition: { positionId: "777", position: baseState },
+    brokerPosition: broker,
+    symbol,
+    spot: { bid: 112_000, ask: 112_010, timestamp: nowMs },
+    nowMs
+  });
+  assert.equal(result.status, "PARTIAL_CLOSE_AND_BREAKEVEN_CONFIRMED");
+  assert.equal(result.closedVolume, 5000);
+  assert.equal(result.remainingVolume, 5000);
+  assert.deepEqual(calls.map(call => call[0]), ["close", "amend"]);
+});
+
+test("confirms a 3R exit only after broker reconciliation shows the position is flat", async () => {
+  const broker = brokerPosition();
+  const calls = [];
+  const result = await manageCTraderDemoPosition({
+    db: fakeD1(),
+    session: {
+      async closePosition(id, volume) { calls.push(["close", id, volume]); },
+      async reconcile() { return { positions: [] }; }
+    },
+    accountId: "123456",
+    activePosition: { positionId: "777", position: baseState },
+    brokerPosition: broker,
+    symbol,
+    spot: { bid: 113_500, ask: 113_510, timestamp: nowMs },
+    nowMs
+  });
+  assert.equal(result.status, "POSITION_CLOSE_CONFIRMED");
+  assert.equal(result.brokerConfirmed, true);
+  assert.equal(calls.length, 1);
 });
