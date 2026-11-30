@@ -12,7 +12,7 @@ def _android_python_bundle_modules():
     for node in ast.walk(tree):
         if isinstance(node, ast.For) and isinstance(node.target, ast.Name) and node.target.id == "name":
             if isinstance(node.iter, ast.Tuple):
-                return {item.value for item in node.iter.elts if isinstance(item, ast.Constant) and isinstance(item.value, str)}
+                return {item.value[:-3] if item.value.endswith(".py") else item.value for item in node.iter.elts if isinstance(item, ast.Constant) and isinstance(item.value, str)}
     raise AssertionError("Android Python module copy list was not found.")
 
 
