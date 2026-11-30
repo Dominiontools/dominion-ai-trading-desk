@@ -30,13 +30,16 @@ export async function resolvePersistedCTraderFilledIntent({
     String(stored?.clientOrderId ?? "") === String(intent.clientOrderId ?? "") &&
     /^\d{1,30}$/.test(storedId) && brokerId === storedId &&
     Number(trade.symbolId) === Number(stored.symbolId) &&
-    Number(trade.symbolId) === Number(intentData.symbolId ?? intentData.symbol_id ?? stored.symbolId) &&
+    Number(trade.symbolId) === Number(intentData.symbolId) &&
     Number(trade.tradeSide) === expectedSide &&
     Number(trade.volume) === Number(stored.volume) &&
     Number(trade.volume) === Number(intentData.volume) &&
     Math.abs(Number(broker.stopLoss) - Number(stored.stopLoss)) <= 1e-8 &&
+    Math.abs(Number(broker.stopLoss) - Number(intentData.stopLoss)) <= 1e-8 &&
     Math.abs(Number(broker.takeProfit) - Number(stored.takeProfit)) <= 1e-8 &&
-    Math.abs(Number(broker.price) - Number(stored.entryPrice)) <= 1e-8;
+    Math.abs(Number(broker.takeProfit) - Number(intentData.takeProfit)) <= 1e-8 &&
+    Math.abs(Number(broker.price) - Number(stored.entryPrice)) <= 1e-8 &&
+    Math.abs(Number(broker.price) - Number(intentData.entryPrice)) <= 1e-8;
   if (!matches) return { safe: false, resolved: 0, reason: "UNRESOLVED_ORDER_INTENT" };
 
   const transitioned = await transitionCTraderOrderIntent(db, {

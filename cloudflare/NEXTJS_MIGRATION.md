@@ -14,12 +14,12 @@
 2. [x] Add the OpenNext Cloudflare adapter and Worker build configuration.
 3. [x] Add Next.js health, cTrader OAuth start/callback, and status route handlers.
 4. [x] Add Cloudflare Access JWT verification, operator-email allowlisting, same-origin checks, and D1 one-time nonce protection for cTrader settings.
-5. [x] Permit saving paused demo strategy settings; enabling automation remains rejected until the Next.js execution cycle is actually connected and validated.
-6. [ ] Port and connect the cTrader demo execution cycle, including broker-confirmed order reconciliation, recovery, and protected position management.
-7. [ ] Connect the Android crypto bridge to authenticated Next.js API routes without moving the continuous scanner out of the phone runtime.
-8. [ ] Validate the complete cTrader session lifecycle and Android crypto relay end to end.
-9. [ ] Configure Cloudflare D1, Access policy, and secrets only after source and tests are ready.
-10. [ ] Obtain explicit approval before the one final production deployment.
+5. [x] Add Access-protected, replay-resistant controls that allow demo automation only after verified cTrader trading permission and explicit confirmation; live trading remains locked.
+6. [x] Port the cTrader demo strategy and risk precheck, one-shot durable order submission, exact broker fill confirmation, protected-position persistence, partial exits, break-even management, emergency close, and interrupted-fill recovery.
+7. [x] Add a five-minute Cloudflare Cron entrypoint that invokes the short-lived cTrader demo cycle; the Worker opens and closes a broker WebSocket per cycle rather than relying on a persistent socket.
+8. [ ] Connect the Android crypto bridge to authenticated Next.js API routes without moving the continuous scanner out of the phone runtime.
+9. [ ] Validate the full cTrader flow against the actual demo account and complete the Android crypto relay smoke test.
+10. [ ] Configure Cloudflare D1, Access policy, and runtime secrets after source validation; obtain explicit approval before the one final production deployment.
 
 ## Cloudflare Access requirements for cTrader settings
 
@@ -40,3 +40,12 @@ The existing Capacitor/Vite build is retained temporarily as a compatibility bui
 ## Validation and deployment safety
 
 GitHub Actions runs the test suite, the Next.js production build, and the Cloudflare OpenNext build. The `deploy` script is not used by CI. No Cloudflare deployment, D1 migration, Netlify deployment, or broker order is performed by this migration.
+
+
+## cTrader scheduled runtime
+
+The custom Worker entrypoint delegates HTTP requests to the generated OpenNext handler and runs the cTrader demo cycle from the configured five-minute Cron trigger. Each cycle obtains a short-lived authenticated cTrader WebSocket session, reconciles D1 and broker state, runs either the strategy/entry path or existing-position manager, and closes the session and releases its execution lease. Cloudflare Workers supports outbound WebSocket clients; see the [Cloudflare Workers WebSocket client documentation](https://developers.cloudflare.com/workers/examples/websockets/).
+
+The cycle remains paused by default. The Access-protected control route can enable **demo automation only** after the server has verified the cTrader trading scope for a demo account and the operator explicitly confirms. Live trading is always forced false. A successful build does not mean a real broker test has passed.
+
+Before the first deployment, create a Cloudflare D1 database and apply `cloudflare/migrations/0001_initial_schema.sql` followed by `0002_execution_recovery.sql`. Bind that database as `CTRADER_DB` in the Worker configuration. Configure the cTrader OAuth client ID, client secret, redirect URI, and token-encryption key as runtime secrets/variables, plus the Cloudflare Access issuer, audience, and operator email. None of these bindings or secrets have been configured by this migration work yet.
