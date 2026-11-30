@@ -78,6 +78,69 @@ test("a different already-stored position prevents overwrite", async () => {
   assert.equal(db.calls.length, 1);
 });
 
+test("repairs only a submitted intent whose exact client order ID is already stored on a broker-confirmed position", async () => {
+  const calls = [];
+  const db = {
+    prepare(sql) {
+      return {
+        bind(...values) { calls.push({ sql, values }); return this; },
+        async first() {
+          return { client_order_id: base.clientOrderId, state: "FILLED", broker_position_id: "88" };
+        }
+      };
+    }
+  };
+  const storedPosition = {
+    positionId: "88",
+    position: {
+      brokerConfirmed: true, clientOrderId: base.clientOrderId,
+      symbolId: 10, side: "BUY", volume: 1000,
+      entryPrice: 1.1, stopLoss: 1.09, takeProfit: 1.13
+    }
+  };
+  const unresolvedIntents = [{
+    clientOrderId: base.clientOrderId, state: "SUBMITTED",
+    intent: { symbol: "EURUSD", side: "BUY", volume: 1000 }
+  }];
+  const brokerPositions = [{
+    positionId: "88", price: 1.1, stopLoss: 1.09, takeProfit: 1.13,
+    tradeData: { symbolId: 10, tradeSide: 1, volume: 1000 }
+  }];
+  const { resolvePersistedCTraderFilledIntent } = await import("../src/cloudflare/ctrader-execution-reconciliation.js");
+  const result = await resolvePersistedCTraderFilledIntent({
+    db, accountId: base.accountId, unresolvedIntents, storedPosition, brokerPositions, nowMs: base.nowMs
+  });
+  assert.equal(result.safe, true);
+  assert.equal(result.resolved, 1);
+  assert.match(calls[0].sql, /^UPDATE ctrader_order_intents/);
+  assert.equal(calls[0].values[0], "FILLED");
+  assert.equal(calls[0].values[1], "88");
+});
+
+test("does not infer an uncertain fill from a matching symbol and volume alone", async () => {
+  const db = { prepare() { throw new Error("A mismatch must not write recovery state."); } };
+  const { resolvePersistedCTraderFilledIntent } = await import("../src/cloudflare/ctrader-execution-reconciliation.js");
+  const result = await resolvePersistedCTraderFilledIntent({
+    db,
+    accountId: base.accountId,
+    unresolvedIntents: [{
+      clientOrderId: base.clientOrderId, state: "UNKNOWN",
+      intent: { symbol: "EURUSD", side: "BUY", volume: 1000 }
+    }],
+    storedPosition: {
+      positionId: "88",
+      position: { brokerConfirmed: false, clientOrderId: base.clientOrderId, symbolId: 10, side: "BUY", volume: 1000, entryPrice: 1.1, stopLoss: 1.09, takeProfit: 1.13 }
+    },
+    brokerPositions: [{
+      positionId: "88", price: 1.1, stopLoss: 1.09, takeProfit: 1.13,
+      tradeData: { symbolId: 10, tradeSide: 1, volume: 1000 }
+    }],
+    nowMs: base.nowMs
+  });
+  assert.equal(result.safe, false);
+  assert.equal(result.reason, "UNRESOLVED_ORDER_INTENT");
+});
+
 test("intent transition conflict leaves broker position durable and blocks retry", async () => {
   const db = mockD1({ transition: false });
   const result = await confirmCTraderDemoOrderFromBroker({ ...base, db });

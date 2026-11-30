@@ -13,7 +13,8 @@ import {
 } from "./ctrader-execution-recovery-store.js";
 import {
   assertNoUnresolvedCTraderOrderIntents,
-  reconcileCTraderPositionState
+  reconcileCTraderPositionState,
+  resolvePersistedCTraderFilledIntent
 } from "./ctrader-execution-reconciliation.js";
 import { evaluateCTraderDemoSession } from "./ctrader-session-guard.js";
 
@@ -28,6 +29,7 @@ const DEFAULT_SERVICES = {
   appendEvent: appendCTraderEngineEvent,
   reconcilePosition: reconcileCTraderPositionState,
   assertNoUnresolved: assertNoUnresolvedCTraderOrderIntents,
+  resolvePersistedFilledIntent: resolvePersistedCTraderFilledIntent,
   evaluateSession: evaluateCTraderDemoSession
 };
 
@@ -100,10 +102,11 @@ export async function reconcileCTraderDemoCycle({
       throw new Error("Broker reconciliation response is incomplete.");
     }
 
-    const [storedPosition, unresolvedIntents] = await Promise.all([
+    const [storedPosition, loadedIntents] = await Promise.all([
       api.readPosition(db, token.accountId),
       api.readIntents(db, token.accountId)
     ]);
+    let unresolvedIntents = loadedIntents;
     const positionState = api.reconcilePosition({
       brokerPositions: brokerState.positions,
       storedPosition
@@ -122,7 +125,27 @@ export async function reconcileCTraderDemoCycle({
       };
     }
 
-    const intentState = api.assertNoUnresolved(unresolvedIntents);
+    let intentState = api.assertNoUnresolved(unresolvedIntents);
+    if (!intentState.safe) {
+      const recovered = await api.resolvePersistedFilledIntent({
+        db,
+        accountId: token.accountId,
+        unresolvedIntents,
+        storedPosition,
+        brokerPositions: brokerState.positions,
+        nowMs
+      });
+      if (recovered.safe && recovered.resolved > 0) {
+        await api.appendEvent(db, {
+          accountId: token.accountId,
+          eventType: "ORDER_INTENT_RECOVERED_FROM_DURABLE_POSITION",
+          event: { clientOrderId: recovered.clientOrderId, positionId: recovered.positionId },
+          nowMs
+        });
+        unresolvedIntents = await api.readIntents(db, token.accountId);
+        intentState = api.assertNoUnresolved(unresolvedIntents);
+      }
+    }
     if (!intentState.safe) {
       await api.appendEvent(db, {
         accountId: token.accountId,

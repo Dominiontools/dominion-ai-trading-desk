@@ -114,8 +114,12 @@ export async function runCTraderDemoStrategyCycle({
         order,
         management: {
           initialRiskDistance: Math.abs(candidate.entryPrice - candidate.stopLoss),
+          initialStopLoss: candidate.stopLoss,
           target2R: candidate.target2R,
           target3R: candidate.target3R,
+          estimatedRoundTripCommission: candidate.estimatedRoundTripCommission,
+          minVolume: candidate.minVolume,
+          stepVolume: candidate.stepVolume,
           partialTaken: false,
           breakEvenSet: false
         },
