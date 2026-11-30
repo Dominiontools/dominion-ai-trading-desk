@@ -1,7 +1,7 @@
 // Custom OpenNext entrypoint: preserve the generated Next.js fetch handler
 // and add a Cloudflare Cron handler for the demo-only cTrader cycle.
 import { default as openNextHandler } from "../.open-next/worker.js";
-import { runCTraderDemoStrategyCycle } from "./src/cloudflare/ctrader-demo-cycle.js";
+import { runCTraderDemoStrategyCycle } from "./cloudflare/ctrader-demo-cycle.js";
 
 export default {
   fetch: openNextHandler.fetch,
