@@ -13,13 +13,13 @@
 1. [x] Add the Next.js App Router shell around the existing dashboard.
 2. [x] Add the OpenNext Cloudflare adapter and Worker build configuration.
 3. [x] Add Next.js health, cTrader OAuth start/callback, and status route handlers.
-4. [x] Add Cloudflare Access JWT verification, operator-email allowlisting, same-origin checks, and D1 one-time nonce protection for cTrader settings.
-5. [x] Add Access-protected, replay-resistant controls that allow demo automation only after verified cTrader trading permission and explicit confirmation; live trading remains locked.
+4. [x] Add signed Dominion administrator sessions, same-origin checks, D1 login rate limits, and one-time nonce protection for cTrader settings.
+5. [x] Add administrator-session-protected, replay-resistant controls that allow demo automation only after verified cTrader trading permission and explicit confirmation; live trading remains locked.
 6. [x] Port the cTrader demo strategy and risk precheck, one-shot durable order submission, exact broker fill confirmation, protected-position persistence, partial exits, break-even management, emergency close, and interrupted-fill recovery.
 7. [x] Add a five-minute Cloudflare Cron entrypoint that invokes the short-lived cTrader demo cycle; the Worker opens and closes a broker WebSocket per cycle rather than relying on a persistent socket.
-8. [~] Add the signed, replay-resistant phone status receiver, Access-protected dashboard read route, Python HMAC sender, 30-second heartbeat loop, separate Android Keystore secret, and Settings provisioning controls; the APK build and real-device relay smoke test remain outstanding.
+8. [~] Add the signed, replay-resistant phone status receiver, administrator-session-protected dashboard read route, Python HMAC sender, 30-second heartbeat loop, separate Android Keystore secret, and Settings provisioning controls; the APK build and real-device relay smoke test remain outstanding.
 9. [ ] Validate the full cTrader flow against the actual demo account and complete the Android crypto relay smoke test.
-10. [ ] Configure Cloudflare Access policy and runtime secrets after source validation; obtain explicit approval before the one final production deployment.
+10. [ ] Configure private Dominion administrator and broker runtime secrets after source validation; obtain explicit approval before the one final production deployment.
 
 ## Cloudflare Access requirements for cTrader settings
 
@@ -37,9 +37,9 @@ The control route deliberately rejects `enabled: true` with `CTRADER_EXECUTION_R
 
 The Capacitor APK is a local WebView, so its API requests must not assume that a browser Cloudflare Access cookie is available inside the app. Native cTrader authorization opens the HTTPS Worker URL in the system browser through Capacitor Browser. After cTrader verifies the demo permission and stores the encrypted token, the callback offers the custom Android deep link `com.dominion.aitradingdesk://ctrader-authorized`; the generated Android manifest registers it and the app refreshes its read-only status when it resumes.
 
-Engine settings are not submitted directly from the APK. The app opens `/operator/ctrader` in the external browser. That page uses same-origin requests, so Cloudflare Access authentication and the server-side JWT, operator-email, same-origin, D1 nonce, demo-account and live-lock checks remain in force. Do not add a service token or reusable administrator secret to the APK.
+Engine settings are not submitted directly from the APK. The app opens `/operator/ctrader` in the external browser. That page uses the Dominion administrator login and server-side signed session checks, same-origin validation, D1 nonce, demo-account and live-lock checks. The password and signing secret are never embedded in the APK.
 
-The read-only `GET /api/ctrader/status` response contains only connection/engine state and strategy settings, not broker tokens, balances, or account identifiers. Its CORS response is restricted to the Capacitor Android origin `https://localhost`; configure Cloudflare Access to allow this one read-only endpoint to be reached by the app if the site-wide Access application would otherwise block it. Keep `/operator/ctrader` and all control routes protected by Access. Do not create a broad Access bypass.
+The read-only `GET /api/ctrader/status` response contains only connection/engine state and strategy settings, not broker tokens, balances, or account identifiers. Its CORS response is restricted to the Capacitor Android origin `https://localhost`. Keep the response read-only and free of account identifiers or broker credentials.
 
 The native APK requires `NEXT_PUBLIC_CLOUD_BACKEND_URL` to be set to the final HTTPS Worker origin at build time. Until that value exists, cTrader buttons remain intentionally disabled with a configuration message. Do not invent or hard-code a temporary hostname.
 
@@ -57,11 +57,11 @@ The custom Worker entrypoint delegates HTTP requests to the generated OpenNext h
 
 The cycle remains paused by default. The Access-protected control route can enable **demo automation only** after the server has verified the cTrader trading scope for a demo account and the operator explicitly confirms. Live trading is always forced false. A successful build does not mean a real broker test has passed.
 
-Before the first deployment, create a Cloudflare D1 database and apply `cloudflare/migrations/0001_initial_schema.sql` followed by `0002_execution_recovery.sql`. Bind that database as `CTRADER_DB` in the Worker configuration. Configure the cTrader OAuth client ID, client secret, redirect URI, and token-encryption key as runtime secrets/variables, plus the Cloudflare Access issuer, audience, and operator email. None of these bindings or secrets have been configured by this migration work yet.
+Before the first deployment, create a Cloudflare D1 database and apply `cloudflare/migrations/0001_initial_schema.sql` followed by `0002_execution_recovery.sql`. Bind that database as `CTRADER_DB` in the Worker configuration. Configure the cTrader OAuth client ID, client secret, redirect URI, token-encryption key, Dominion administrator password, session signing secret, and crypto phone bridge secret as runtime secrets/variables. None of these bindings or secrets have been configured by this migration work yet.
 
 ## Phone bridge receiver
 
-The development branch now contains an HMAC-SHA256 authenticated phone status receiver at `POST /api/crypto/phone/status`, timestamp validation, D1 nonce replay protection and expired-nonce cleanup, a strict telemetry allowlist, and an Access-protected read route. The phone includes a Python HMAC sender and optional 30-second heartbeat; Android Settings stores the separate bridge secret with a dedicated Android Keystore key and passes it natively to the embedded sender. The APK build and real-device relay smoke test remain outstanding. Apply `0003_crypto_phone_bridge.sql` and configure `CRYPTO_PHONE_BRIDGE_SECRET` only after source validation. See `docs/CRYPTO_PHONE_CLOUD_BRIDGE.md`.
+The development branch now contains an HMAC-SHA256 authenticated phone status receiver at `POST /api/crypto/phone/status`, timestamp validation, D1 nonce replay protection and expired-nonce cleanup, a strict telemetry allowlist, and an Access-protected read route. The phone includes a Python HMAC sender and optional 30-second heartbeat; Android Settings stores the separate bridge secret with a dedicated Android Keystore key and passes it natively to the embedded sender. The APK build and real-device relay smoke test remain outstanding. Apply `0003_crypto_phone_bridge.sql` and `0004_admin_login_limits.sql`, then configure `CRYPTO_PHONE_BRIDGE_SECRET`, `DOMINION_ADMIN_PASSWORD`, and `DOMINION_SESSION_SECRET` only after source validation. See `docs/CRYPTO_PHONE_CLOUD_BRIDGE.md`.
 
 ## Validation checkpoint (2026-11-30)
 
