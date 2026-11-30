@@ -2,6 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import { Capacitor } from "@capacitor/core";
+import { Browser } from "@capacitor/browser";
+import { cloudApiUrl, cloudBackendConfigured } from "./cloud-api";
 
 type ConnectionStatus = {
   connected: boolean;
@@ -14,14 +17,15 @@ type ConnectionStatus = {
 
 type StatusResponse = ConnectionStatus;
 
-const STATUS_URL = "/api/ctrader/status";
-const CONNECT_URL = "/api/ctrader/oauth/start?mode=view-only";
-const TRADING_CONNECT_URL = "/api/ctrader/oauth/start?mode=trading";
+const STATUS_PATH = "/api/ctrader/status";
+const CONNECT_PATH = "/api/ctrader/oauth/start?mode=view-only";
+const TRADING_CONNECT_PATH = "/api/ctrader/oauth/start?mode=trading";
 
 export default function CTraderConnection() {
   const [target, setTarget] = useState<HTMLElement | null>(null);
   const [status, setStatus] = useState<ConnectionStatus | null>(null);
   const [checking, setChecking] = useState(true);
+  const [launchError, setLaunchError] = useState("");
 
   useEffect(() => {
     setTarget(document.querySelector<HTMLElement>(".top-actions"));
@@ -31,10 +35,11 @@ export default function CTraderConnection() {
     let active = true;
     const refresh = async () => {
       try {
-        const response = await fetch(STATUS_URL, {
+        if (!cloudBackendConfigured()) throw new Error("Cloud backend URL is not configured in this app build.");
+        const response = await fetch(cloudApiUrl(STATUS_PATH), {
           method: "GET",
           cache: "no-store",
-          credentials: "same-origin"
+          credentials: "include"
         });
         if (!response.ok) throw new Error("cTrader status unavailable");
         const data = await response.json() as StatusResponse;
@@ -53,6 +58,22 @@ export default function CTraderConnection() {
     };
   }, []);
 
+  const launchAuthorization = async (mode: "view-only" | "trading") => {
+    setLaunchError("");
+    if (!cloudBackendConfigured()) {
+      setLaunchError("Cloud backend is not configured yet. Authorization is unavailable until the HTTPS Worker address is added to the app build.");
+      return;
+    }
+    const path = mode === "trading" ? TRADING_CONNECT_PATH : CONNECT_PATH;
+    const url = cloudApiUrl(path);
+    try {
+      if (Capacitor.isNativePlatform()) await Browser.open({ url, presentationStyle: "popover" });
+      else window.location.assign(url);
+    } catch {
+      setLaunchError("Could not open cTrader authorization. Check the backend URL and try again.");
+    }
+  };
+
   if (!target) return null;
 
   const connected = status?.connected === true;
@@ -60,7 +81,7 @@ export default function CTraderConnection() {
   const accountCount = status?.demoAccountCount ?? 0;
   const label = connected
     ? `CTRADER DEMO · ${tradingConnected ? "TRADING ACCESS" : "VIEW ONLY"} · ${accountCount} ACCOUNT${accountCount === 1 ? "" : "S"}`
-    : checking ? "CHECKING CTRADER" : "CTRADER NOT CONNECTED";
+    : checking ? "CHECKING CTRADER" : !cloudBackendConfigured() ? "CLOUD BACKEND NOT CONFIGURED" : "CTRADER NOT CONNECTED";
 
   return createPortal(
     <div className={`ctrader-connection ${connected ? "is-connected" : "is-pending"}`} role="status" aria-live="polite">

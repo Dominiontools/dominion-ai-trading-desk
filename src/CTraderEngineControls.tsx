@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { PauseCircle, PlayCircle, RefreshCw, Save, ShieldCheck } from "lucide-react";
+import { cloudApiUrl, cloudBackendConfigured } from "./cloud-api";
 
 type EngineStatus = {
   status?: string;
@@ -18,8 +19,8 @@ type EngineStatus = {
   lastUpdatedAt?: string | null;
 };
 
-const STATUS_URL = "/api/ctrader/status";
-const CONTROL_URL = "/api/ctrader/engine/control";
+const STATUS_PATH = "/api/ctrader/status";
+const CONTROL_PATH = "/api/ctrader/engine/control";
 
 export default function CTraderEngineControls() {
   const [status, setStatus] = useState<EngineStatus | null>(null);
@@ -36,7 +37,8 @@ export default function CTraderEngineControls() {
 
   const refresh = useCallback(async () => {
     try {
-      const response = await fetch(STATUS_URL, { cache: "no-store", credentials: "omit" });
+      if (!cloudBackendConfigured()) throw new Error("Cloud backend URL is not configured in this app build.");
+      const response = await fetch(cloudApiUrl(STATUS_PATH), { cache: "no-store", credentials: "include" });
       if (!response.ok) throw new Error("Status endpoint unavailable");
       const data = await response.json() as EngineStatus;
       setStatus(data);
@@ -187,7 +189,7 @@ export default function CTraderEngineControls() {
       </button>
     </div>
     <small className="engine-control-state">
-      {message || (authorized
+      {message || (!cloudBackendConfigured() ? "Cloud backend URL is not configured. cTrader status and controls are intentionally disabled." : authorized
         ? "The scheduled engine evaluates every five minutes after final deployment. Pausing blocks new entries but continues managing an existing bot position. Each order must pass server-side risk, margin, spread, slippage and protective-order checks."
         : "First complete the separate cTrader demo trading authorization. Your existing view-only authorization is preserved.")}
     </small>
