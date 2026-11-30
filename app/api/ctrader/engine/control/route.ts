@@ -1,5 +1,6 @@
 import { consumeRequestNonce } from "../../../../../src/cloudflare/ctrader-d1-store.js";
-import { validateCTraderEngineConfig } from "../../../../../src/cloudflare/ctrader-control-config.js";
+import { canEnableCTraderDemoAutomation, validateCTraderEngineConfig } from "../../../../../src/cloudflare/ctrader-control-config.js";
+import { readCTraderEngineStatus } from "../../../../../src/cloudflare/ctrader-engine-status-store.js";
 import { readCTraderEngineConfig, saveCTraderEngineConfig } from "../../../../../src/cloudflare/ctrader-engine-config-store.js";
 import { verifyCloudflareAccessRequest } from "../../../../../src/cloudflare/cloudflare-access-auth.js";
 import { getCTraderRuntimeEnv } from "../../../../../src/cloudflare/next-runtime";
@@ -60,16 +61,15 @@ export async function POST(request: Request) {
       return Response.json({ ok: false, error: "REQUEST_REPLAY_REJECTED" }, { status: 409 });
     }
 
-    // The Next.js cTrader execution cycle is not connected yet. Saving paused
-    // strategy preferences is safe; enabling any order-capable loop is not.
     if (body?.enabled === true) {
-      return Response.json({
-        ok: false,
-        error: "CTRADER_EXECUTION_RUNTIME_NOT_READY",
-        enabled: false,
-        trading_enabled: false,
-        live_trading_enabled: false
-      }, { status: 409, headers: { "cache-control": "no-store" } });
+      const brokerStatus = await readCTraderEngineStatus(env.CTRADER_DB);
+      const authorization = canEnableCTraderDemoAutomation(brokerStatus);
+      if (!authorization.ok) {
+        return Response.json({
+          ok: false, error: authorization.error,
+          enabled: false, trading_enabled: false, live_trading_enabled: false
+        }, { status: 409, headers: { "cache-control": "no-store" } });
+      }
     }
 
     const saved = await readCTraderEngineConfig(env.CTRADER_DB);
@@ -77,14 +77,14 @@ export async function POST(request: Request) {
     if ("error" in validated) {
       return Response.json({ ok: false, error: validated.error }, { status: 400 });
     }
-    const pausedConfig = { ...validated.config, enabled: false };
-    const result = await saveCTraderEngineConfig(env.CTRADER_DB, pausedConfig);
+    const nextConfig = { ...validated.config, enabled: body.enabled === true };
+    const result = await saveCTraderEngineConfig(env.CTRADER_DB, nextConfig);
     return Response.json({
       ok: true,
-      enabled: false,
-      config: pausedConfig,
+      enabled: nextConfig.enabled,
+      config: nextConfig,
       updatedAt: result.updatedAt,
-      trading_enabled: false,
+      trading_enabled: nextConfig.enabled,
       live_trading_enabled: false
     }, { headers: { "cache-control": "no-store", "x-content-type-options": "nosniff" } });
   } catch {

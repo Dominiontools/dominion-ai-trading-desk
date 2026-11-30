@@ -63,3 +63,18 @@ test("preserves omitted settings from previous config", () => {
   assert.deepEqual(result.config.symbols, ["XAUUSD"]);
   assert.equal(result.config.riskPerTradePct, 0.25);
 });
+
+import { canEnableCTraderDemoAutomation } from "../src/cloudflare/ctrader-control-config.js";
+
+test("demo automation can only be enabled with verified demo trading scope", () => {
+  const status = {
+    connected: true, environment: "demo", isLive: false,
+    access: "trading", permissionScope: 1, liveTradingEnabled: false
+  };
+  assert.deepEqual(canEnableCTraderDemoAutomation(status), { ok: true });
+  assert.equal(canEnableCTraderDemoAutomation({ ...status, permissionScope: 0 }).error,
+    "VERIFIED_DEMO_TRADING_AUTHORIZATION_REQUIRED");
+  assert.equal(canEnableCTraderDemoAutomation({ ...status, isLive: true }).ok, false);
+  assert.equal(canEnableCTraderDemoAutomation({ ...status, access: "view-only" }).ok, false);
+  assert.equal(canEnableCTraderDemoAutomation(null).ok, false);
+});

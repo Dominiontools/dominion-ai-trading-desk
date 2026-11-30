@@ -81,3 +81,13 @@ export function validateCTraderEngineConfig(body, previous = null) {
     },
   };
 }
+
+/** Demo automation may be enabled only after the server has verified trade scope. */
+export function canEnableCTraderDemoAutomation(status) {
+  if (!status || status.connected !== true || status.environment !== "demo" ||
+      status.isLive !== false || status.access !== "trading" ||
+      status.permissionScope !== 1 || status.liveTradingEnabled !== false) {
+    return { ok: false, error: "VERIFIED_DEMO_TRADING_AUTHORIZATION_REQUIRED" };
+  }
+  return { ok: true };
+}
