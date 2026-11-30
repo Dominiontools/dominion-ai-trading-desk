@@ -247,7 +247,7 @@ class BinanceProtectedLifecycle:
                         "Automatic emergency close is limited to the current failed bot order."
                     )
             elif operator_approved is not True:
-                raise PermissionError("Explicit native operator approval is required for emergency close.")
+                raise PermissionError("Explicit operator approval through native Android confirmation is required for emergency close.")
             pair = symbol.strip().upper()
             if list_client_order_id not in self._submitted_ids:
                 raise PermissionError("Emergency close is limited to a journaled bot order.")
