@@ -33,6 +33,17 @@ The Cloudflare Access application must protect the dashboard and inject its sign
 
 The control route deliberately rejects `enabled: true` with `CTRADER_EXECUTION_RUNTIME_NOT_READY`. Do not enable automation until the full execution and recovery path is connected and tested.
 
+
+## Android cTrader authorization and operator controls
+
+The Capacitor APK is a local WebView, so its API requests must not assume that a browser Cloudflare Access cookie is available inside the app. Native cTrader authorization opens the HTTPS Worker URL in the system browser through Capacitor Browser. After cTrader verifies the demo permission and stores the encrypted token, the callback offers the custom Android deep link `com.dominion.aitradingdesk://ctrader-authorized`; the generated Android manifest registers it and the app refreshes its read-only status when it resumes.
+
+Engine settings are not submitted directly from the APK. The app opens `/operator/ctrader` in the external browser. That page uses same-origin requests, so Cloudflare Access authentication and the server-side JWT, operator-email, same-origin, D1 nonce, demo-account and live-lock checks remain in force. Do not add a service token or reusable administrator secret to the APK.
+
+The read-only `GET /api/ctrader/status` response contains only connection/engine state and strategy settings, not broker tokens, balances, or account identifiers. Its CORS response is restricted to the Capacitor Android origin `https://localhost`; configure Cloudflare Access to allow this one read-only endpoint to be reached by the app if the site-wide Access application would otherwise block it. Keep `/operator/ctrader` and all control routes protected by Access. Do not create a broad Access bypass.
+
+The native APK requires `NEXT_PUBLIC_CLOUD_BACKEND_URL` to be set to the final HTTPS Worker origin at build time. Until that value exists, cTrader buttons remain intentionally disabled with a configuration message. Do not invent or hard-code a temporary hostname.
+
 ## Android compatibility
 
 The existing Capacitor/Vite build is retained temporarily as the Android compatibility build. `npm run build:legacy` validates the `dist/` bundle used by Capacitor; the production web application build is `npm run build` (Next.js). The APK workflow currently generates the Capacitor Android project and builds a debug APK from this legacy bundle. Do not remove the legacy entry point until the native bridge has a verified Next.js-compatible packaging strategy and an APK smoke test.
