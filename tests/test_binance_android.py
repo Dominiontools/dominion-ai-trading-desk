@@ -103,6 +103,7 @@ def test_android_risk_snapshot_returns_only_verified_read_only_context(monkeypat
         def account(self):
             return {
                 "canTrade": True,
+                "canWithdraw": False,
                 "balances": [
                     {"asset": "USDT", "free": "100.00", "locked": "5.00"},
                 ],
