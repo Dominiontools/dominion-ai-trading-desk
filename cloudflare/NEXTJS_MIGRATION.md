@@ -21,17 +21,15 @@
 9. [ ] Validate the full cTrader flow against the actual demo account and complete the Android crypto relay smoke test.
 10. [ ] Configure private Dominion administrator and broker runtime secrets after source validation; obtain explicit approval before the one final production deployment.
 
-## Cloudflare Access requirements for cTrader settings
+## Free Dominion administrator authentication
 
-The control route fails closed unless these runtime variables are configured in Cloudflare:
+The dashboard and cTrader control page use a first-party login instead of Cloudflare Access, so no paid Zero Trust application is required.
 
-- `CF_ACCESS_ISSUER`: the HTTPS issuer URL for the Cloudflare Access team.
-- `CF_ACCESS_AUD`: the Access application's audience tag.
-- `CTRADER_CONTROL_EMAIL`: the one operator email allowed to change settings.
+Configure these Worker secrets only after source validation:
+- `DOMINION_ADMIN_PASSWORD`: a unique random administrator password, minimum 16 characters.
+- `DOMINION_SESSION_SECRET`: an independent random signing secret, minimum 32 characters.
 
-The Cloudflare Access application must protect the dashboard and inject its signed JWT. The route independently verifies the JWT signature, issuer, audience, expiry, and allowed email. It also requires a same-origin request and a unique D1 nonce. No Access settings or secrets have been configured yet.
-
-The control route deliberately rejects `enabled: true` with `CTRADER_EXECUTION_RUNTIME_NOT_READY`. Do not enable automation until the full execution and recovery path is connected and tested.
+The login route checks the password server-side, rate-limits attempts per source IP in D1, and issues an eight-hour signed `__Host-` HttpOnly, Secure session cookie. Logout clears the cookie. The session verifier checks the HMAC signature and expiry on every protected request. Same-origin checks and a D1 one-time nonce remain required for cTrader controls. Apply migration `0004_admin_login_limits.sql` after `0003_crypto_phone_bridge.sql`. Never put the password or signing secret in the APK, GitHub, or chat.
 
 ## Android cTrader authorization and operator controls
 
@@ -55,13 +53,13 @@ GitHub Actions runs the test suite, the Next.js production build, and the Cloudf
 
 The custom Worker entrypoint delegates HTTP requests to the generated OpenNext handler and runs the cTrader demo cycle from the configured five-minute Cron trigger. Each cycle obtains a short-lived authenticated cTrader WebSocket session, reconciles D1 and broker state, runs either the strategy/entry path or existing-position manager, and closes the session and releases its execution lease. Cloudflare Workers supports outbound WebSocket clients; see the [Cloudflare Workers WebSocket client documentation](https://developers.cloudflare.com/workers/examples/websockets/).
 
-The cycle remains paused by default. The Access-protected control route can enable **demo automation only** after the server has verified the cTrader trading scope for a demo account and the operator explicitly confirms. Live trading is always forced false. A successful build does not mean a real broker test has passed.
+The cycle remains paused by default. The administrator-session-protected control route can enable **demo automation only** after the server has verified the cTrader trading scope for a demo account and the operator explicitly confirms. Live trading is always forced false. A successful build does not mean a real broker test has passed.
 
 Before the first deployment, create a Cloudflare D1 database and apply `cloudflare/migrations/0001_initial_schema.sql` followed by `0002_execution_recovery.sql`. Bind that database as `CTRADER_DB` in the Worker configuration. Configure the cTrader OAuth client ID, client secret, redirect URI, token-encryption key, Dominion administrator password, session signing secret, and crypto phone bridge secret as runtime secrets/variables. None of these bindings or secrets have been configured by this migration work yet.
 
 ## Phone bridge receiver
 
-The development branch now contains an HMAC-SHA256 authenticated phone status receiver at `POST /api/crypto/phone/status`, timestamp validation, D1 nonce replay protection and expired-nonce cleanup, a strict telemetry allowlist, and an Access-protected read route. The phone includes a Python HMAC sender and optional 30-second heartbeat; Android Settings stores the separate bridge secret with a dedicated Android Keystore key and passes it natively to the embedded sender. The APK build and real-device relay smoke test remain outstanding. Apply `0003_crypto_phone_bridge.sql` and `0004_admin_login_limits.sql`, then configure `CRYPTO_PHONE_BRIDGE_SECRET`, `DOMINION_ADMIN_PASSWORD`, and `DOMINION_SESSION_SECRET` only after source validation. See `docs/CRYPTO_PHONE_CLOUD_BRIDGE.md`.
+The development branch now contains an HMAC-SHA256 authenticated phone status receiver at `POST /api/crypto/phone/status`, timestamp validation, D1 nonce replay protection and expired-nonce cleanup, a strict telemetry allowlist, and an administrator-session-protected read route. The phone includes a Python HMAC sender and optional 30-second heartbeat; Android Settings stores the separate bridge secret with a dedicated Android Keystore key and passes it natively to the embedded sender. The APK build and real-device relay smoke test remain outstanding. Apply `0003_crypto_phone_bridge.sql` and `0004_admin_login_limits.sql`, then configure `CRYPTO_PHONE_BRIDGE_SECRET`, `DOMINION_ADMIN_PASSWORD`, and `DOMINION_SESSION_SECRET` only after source validation. See `docs/CRYPTO_PHONE_CLOUD_BRIDGE.md`.
 
 ## Validation checkpoint (2026-11-30)
 
@@ -78,5 +76,5 @@ A previous one-time APK compile smoke run succeeded. It generated and synchroniz
 - The intended Worker service `dominion-ai-trading-desk-api` does not yet exist in Cloudflare. The existing service `dominion-ai-trading-desk` is separate and must not be overwritten.
 - D1 database `dominion-ai-trading-desk-db` exists with ID `20d2cde7-dc0f-44ce-a517-452d50f83437`; migrations 0001, 0002 and 0003 were applied in the dashboard. The D1 binding is present in `wrangler.jsonc`.
 - The latest Worker/dashboard validation run passed on 2026-11-30, but its APK steps were skipped. A previous separate APK smoke run passed. Neither run is evidence of a live broker connection or a phone relay test.
-- Before configuring Access, split the phone bridge read endpoint from its HMAC-authenticated POST endpoint: Cloudflare Access must protect the operator UI/control route and phone-status read route, but must not block the phone's signed POST heartbeat. Do not apply a broad Access application to the entire Worker hostname.
-- No Worker deployment, Access application, runtime secret configuration, or production branch change has been performed.
+- The phone bridge POST endpoint uses HMAC authentication; dashboard reads and cTrader controls require the private Dominion administrator session.
+- No Worker deployment, administrator runtime secret configuration, or production branch change has been performed.
