@@ -76,6 +76,22 @@ export async function submitAndConfirmCTraderDemoOrder({
     };
   }
 
+  const tradeData = brokerPosition.tradeData ?? {};
+  const expectedSide = order?.side === "BUY" ? 1 : order?.side === "SELL" ? 2 : 0;
+  const matchesExpected = Number(tradeData.symbolId) === Number(order?.symbolId) &&
+    Number(tradeData.tradeSide) === expectedSide &&
+    Number(tradeData.volume) === Number(order?.volume) &&
+    Math.abs(Number(brokerPosition.stopLoss) - Number(order?.stopLoss)) <= 1e-8 &&
+    Math.abs(Number(brokerPosition.takeProfit) - Number(order?.takeProfit)) <= 1e-8;
+  if (!matchesExpected) {
+    return {
+      safe: false,
+      status: "SUBMITTED_BROKER_POSITION_DOES_NOT_MATCH_ORDER",
+      clientOrderId,
+      submission
+    };
+  }
+
   const confirmation = await confirmFromBroker({
     db,
     accountId,

@@ -208,6 +208,7 @@ export async function evaluateCTraderDemoStrategyCycle({ session, config, nowMs 
       target3R: takeProfit, volume: sized.volume, riskAmount: sized.riskAmount,
       estimatedRoundTripCommission: sized.commission, riskPct, margin,
       spreadBps: best.spreadBps, slippageCapBps: MAX_SLIPPAGE_BPS,
+      digits,
       minVolume: numeric(best.symbolDetails.minVolume),
       stepVolume: numeric(best.symbolDetails.stepVolume),
       dailyLossPct: daily.dailyLossFraction * 100,
