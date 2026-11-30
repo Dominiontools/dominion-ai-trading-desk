@@ -115,6 +115,82 @@ test("unknown submission result remains unsafe and is not retried", async () => 
   assert.equal(calls.filter((call) => call === "submit").length, 1);
 });
 
+test("existing reconciled position is managed before any new strategy evaluation", async () => {
+  const calls = [];
+  const stored = {
+    symbolId: 10, side: "BUY", volume: 1000, entryPrice: 1.1,
+    initialRiskDistance: 0.01, target2R: 1.12, target3R: 1.13,
+    stopLoss: 1.09, takeProfit: 1.13,
+    minVolume: 1000, stepVolume: 1000, breakEvenSet: false
+  };
+  const broker = {
+    positionId: "77", price: 1.1, stopLoss: 1.09, takeProfit: 1.13,
+    tradeData: { symbolId: 10, volume: 1000, tradeSide: 1 }
+  };
+  const db = {
+    prepare(sql) {
+      if (!sql.startsWith("SELECT position_id")) throw new Error("Unexpected D1 query in read-only position test.");
+      return {
+        bind() { return this; },
+        async first() {
+          return { position_id: "77", position_json: JSON.stringify(stored), updated_at: 1_800_000_000 };
+        }
+      };
+    }
+  };
+  const session = {
+    lastMessageAt: nowMs,
+    async connect() { calls.push("connect"); },
+    async authorize() { calls.push("authorize"); },
+    async reconcile() { calls.push("reconcile"); return { positions: [broker], orders: [] }; },
+    async trader() { return { moneyDigits: 2, balance: 100000, depositAssetId: 1 }; },
+    async assets() { return [{ assetId: 1, name: "USD" }]; },
+    async deals() { return { deals: [], hasMore: false }; },
+    async cashFlows() { return []; },
+    async symbolDetails() { return { symbolId: 10, digits: 5, minVolume: 1000, stepVolume: 1000 }; },
+    async spot() { return { bid: 110500, ask: 110510, timestamp: nowMs }; },
+    async close() { calls.push("close"); }
+  };
+  const services = {
+    async readConfig() { return { config }; },
+    async readStatus() { return status; },
+    async loadToken() { return token; },
+    async acquireLock(_db, lockName, lockId) { calls.push("lock"); return { lockName, lockId }; },
+    async releaseLock() { calls.push("unlock"); },
+    async readPosition() { return { positionId: "77", position: stored }; },
+    async readIntents() { return []; },
+    async appendEvent() {},
+    reconcilePosition: () => ({ safe: true, state: "POSITION_RECONCILED", positionId: "77" }),
+    assertNoUnresolved: () => ({ safe: true }),
+    evaluateSession: () => ({ allowed: true })
+  };
+  const result = await runCTraderDemoStrategyCycle({
+    db,
+    env: {
+      CTRADER_TOKEN_ENCRYPTION_KEY: "test-key",
+      CTRADER_CLIENT_ID: "client-id",
+      CTRADER_CLIENT_SECRET: "client-secret"
+    },
+    nowMs,
+    sessionFactory: () => session,
+    services,
+    evaluateStrategy: async () => {
+      calls.push("strategy");
+      throw new Error("A new entry must not be evaluated while a position is open.");
+    },
+    submitOrder: async () => {
+      calls.push("submit");
+      throw new Error("A second order must not be submitted.");
+    }
+  });
+  assert.equal(result.status, "POSITION_OPEN_PROTECTED");
+  assert.equal(result.safe, true);
+  assert.equal(calls.includes("strategy"), false);
+  assert.equal(calls.includes("submit"), false);
+  assert.ok(calls.includes("close"));
+  assert.ok(calls.includes("unlock"));
+});
+
 test("invalid candidate is rejected before any broker submission", async () => {
   const { run, calls } = setup({
     evaluation: {
