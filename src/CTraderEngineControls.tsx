@@ -1,3 +1,5 @@
+"use client";
+
 import { useCallback, useEffect, useState } from "react";
 import { PauseCircle, PlayCircle, RefreshCw, Save, ShieldCheck } from "lucide-react";
 import { cloudApiUrl, cloudBackendConfigured } from "./cloud-api";
