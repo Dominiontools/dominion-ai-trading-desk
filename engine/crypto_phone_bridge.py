@@ -101,7 +101,7 @@ def signature_headers(secret: str, raw_body: str, *, timestamp=None, nonce=None)
         raise ValueError("Phone bridge timestamp must be 10-digit Unix seconds.")
     if not isinstance(nonce, str) or not 32 <= len(nonce) <= 128:
         raise ValueError("Phone bridge nonce length is invalid.")
-    message = (timestamp + "\\n" + nonce + "\\n" + raw_body).encode("utf-8")
+    message = (timestamp + "\n" + nonce + "\n" + raw_body).encode("utf-8")
     signature = hmac.new(secret.encode("utf-8"), message, hashlib.sha256).hexdigest()
     return {
         "Content-Type": "application/json",
