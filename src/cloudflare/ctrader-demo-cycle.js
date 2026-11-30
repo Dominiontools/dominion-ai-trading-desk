@@ -106,7 +106,6 @@ export async function runCTraderDemoStrategyCycle({
           volume: candidate.volume,
           entryPrice: candidate.entryPrice,
           stopLoss: candidate.stopLoss,
-          takeProfit: candidate.takeProfit,
           target2R: candidate.target2R,
           takeProfit: candidate.takeProfit,
           riskAmount: candidate.riskAmount,

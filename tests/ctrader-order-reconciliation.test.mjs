@@ -100,7 +100,7 @@ test("repairs only a submitted intent whose exact client order ID is already sto
   };
   const unresolvedIntents = [{
     clientOrderId: base.clientOrderId, state: "SUBMITTED",
-    intent: { symbol: "EURUSD", side: "BUY", volume: 1000 }
+    intent: { symbol: "EURUSD", symbolId: 10, side: "BUY", volume: 1000, entryPrice: 1.1, stopLoss: 1.09, takeProfit: 1.13 }
   }];
   const brokerPositions = [{
     positionId: "88", price: 1.1, stopLoss: 1.09, takeProfit: 1.13,
