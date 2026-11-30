@@ -2,7 +2,8 @@
 
 import App from "../src/App";
 import CTraderConnection from "../src/CTraderConnection";
+import CryptoPhoneCloudStatus from "../src/CryptoPhoneCloudStatus";
 
 export default function HomePage() {
-  return <><App /><CTraderConnection /></>;
+  return <><App /><CryptoPhoneCloudStatus /><CTraderConnection /></>;
 }
