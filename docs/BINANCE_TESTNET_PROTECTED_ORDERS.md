@@ -10,7 +10,8 @@ The Binance Spot Testnet route is connected to the Android strategy service. It 
 - Credentials are used on-device by the local Python service. They are not sent to Netlify.
 - The initial route accepts validated crypto BUY signals only. SELL signals and unsupported markets are skipped.
 - Risk limits are shared with the strategy workflow: maximum 0.5% planned risk per trade, 2% daily loss stop, and one open position.
-- Account permission, USDT equity and available balance, open holdings, symbol filters, fresh quotes, authenticated per-symbol commission rates, and daily-loss state must all be verified before an entry can be planned.
+- The account must confirm Spot trading permission and explicitly report withdrawal permission disabled. The native app checks this before enabling automation, and each fresh risk snapshot repeats the check; missing or enabled withdrawal permission blocks orders.
+- USDT equity and available balance, open holdings, symbol filters, fresh quotes, authenticated per-symbol commission rates, and daily-loss state must all be verified before an entry can be planned.
 
 ## Protected entry and exits
 
