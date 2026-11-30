@@ -2,7 +2,7 @@ import { consumeRequestNonce } from "../../../../../src/cloudflare/ctrader-d1-st
 import { canEnableCTraderDemoAutomation, validateCTraderEngineConfig } from "../../../../../src/cloudflare/ctrader-control-config.js";
 import { readCTraderEngineStatus } from "../../../../../src/cloudflare/ctrader-engine-status-store.js";
 import { readCTraderEngineConfig, saveCTraderEngineConfig } from "../../../../../src/cloudflare/ctrader-engine-config-store.js";
-import { isSameOriginRequest, verifyAdminSession } from "../../../../../src/cloudflare/dominion-admin-auth.js";
+import { verifyAdminSession } from "../../../../../src/cloudflare/dominion-admin-auth.js";
 import { getCTraderRuntimeEnv } from "../../../../../src/cloudflare/next-runtime";
 
 export const runtime = "nodejs";
