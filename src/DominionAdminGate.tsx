@@ -1,6 +1,7 @@
 "use client";
 
-import { FormEvent, ReactNode, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
+import type { FormEvent, ReactNode } from "react";
 import { cloudApiUrl, cloudBackendConfigured } from "./cloud-api";
 
 type SessionState = "checking" | "signed-out" | "signed-in" | "unconfigured" | "unavailable";
