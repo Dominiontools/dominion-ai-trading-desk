@@ -18,12 +18,12 @@ function readStateCookie(request) {
   return null;
 }
 
-function html(title, message, status = 200, clearCookie = false) {
+function html(title, message, status = 200, clearCookie = false, returnToApp = false) {
   const escape = (value) => value.replace(/[&<>"']/g, (character) => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
   })[character] ?? character);
   return new Response(
-    `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(title)}</title><body style="font:16px system-ui;max-width:620px;margin:12vh auto;padding:24px;line-height:1.5"><h2>${escape(title)}</h2><p>${escape(message)}</p></body></html>`,
+    `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(title)}</title><body style="font:16px system-ui;max-width:620px;margin:12vh auto;padding:24px;line-height:1.5"><h2>${escape(title)}</h2><p>${escape(message)}</p>${returnToApp ? '<p><a href="com.dominion.aitradingdesk://ctrader-authorized">Return to Dominion AI Trading Desk</a></p>' : ""}</body></html>`,
     {
       status,
       headers: {
@@ -125,6 +125,7 @@ export async function handleCTraderOAuthCallback(request, env) {
       "cTrader demo authorization received",
       `Your ${accessKind === "trading" ? "demo-trading" : "view-only"} permission was verified. The demo account was authenticated and tokens were encrypted before storage. No trade was placed.`,
       200,
+      true,
       true
     );
   } catch {
