@@ -25,7 +25,7 @@ permissions:
 jobs:
   worker-and-dashboard:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -53,3 +53,33 @@ jobs:
         run: npm run build:cloudflare
       - name: Validate custom Worker entrypoint without deploying
         run: npm run check:cloudflare-worker
+      - name: Set up Java for one-time Android APK smoke build
+        if: contains(github.event.head_commit.message, '[apk-smoke]')
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Set up Android SDK for one-time APK smoke build
+        if: contains(github.event.head_commit.message, '[apk-smoke]')
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+      - name: Generate and configure Android app
+        if: contains(github.event.head_commit.message, '[apk-smoke]')
+        run: |
+          npx cap add android
+          npx cap sync android
+          python3 scripts/configure-android-local-api.py
+          python3 scripts/add-android-secure-credentials.py
+      - name: Compile Android debug APK
+        if: contains(github.event.head_commit.message, '[apk-smoke]')
+        working-directory: android
+        run: chmod +x gradlew && ./gradlew assembleDebug --no-daemon
+      - name: Upload one-time Android APK smoke artifact
+        if: contains(github.event.head_commit.message, '[apk-smoke]')
+        uses: actions/upload-artifact@v4
+        with:
+          name: dominion-ai-trading-desk-android-apk-smoke
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
