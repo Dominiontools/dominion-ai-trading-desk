@@ -1,8 +1,13 @@
 name: Build Android APK
 
 on:
-  # APK generation is manual-only so development commits never create an installable build.
+  # Manual-only: dispatch only after the final Worker URL is deployed and verified.
   workflow_dispatch:
+    inputs:
+      cloud_backend_url:
+        description: "Final HTTPS Dominion Worker base URL (no path, query, or trailing slash)"
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -10,9 +15,24 @@ permissions:
 jobs:
   android-debug-apk:
     runs-on: ubuntu-latest
+    env:
+      NEXT_PUBLIC_CLOUD_BACKEND_URL: ${{ inputs.cloud_backend_url }}
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+
+      - name: Validate final Worker URL
+        run: |
+          python3 - <<'PY'
+          import os
+          from urllib.parse import urlsplit
+          value = os.environ["NEXT_PUBLIC_CLOUD_BACKEND_URL"].strip()
+          parsed = urlsplit(value)
+          if (parsed.scheme != "https" or not parsed.hostname or parsed.username or
+              parsed.password or parsed.path not in ("", "/") or parsed.query or parsed.fragment):
+              raise SystemExit("Provide only the final HTTPS Worker origin, without credentials, path, query, or fragment.")
+          print("Worker URL accepted:", parsed.scheme + "://" + parsed.netloc)
+          PY
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -38,8 +58,13 @@ jobs:
       - name: Install dependencies
         run: npm install
 
-      - name: Build legacy Android web dashboard
+      - name: Build Android web app with final Worker URL
         run: npm run build:legacy
+
+      - name: Verify Worker URL is embedded in Android web bundle
+        run: |
+          grep -R -F -- "${NEXT_PUBLIC_CLOUD_BACKEND_URL}" dist >/dev/null
+          echo "Final Worker URL is present in the Android web bundle."
 
       - name: Generate Android project
         run: npx cap add android
@@ -47,7 +72,7 @@ jobs:
       - name: Sync Capacitor
         run: npx cap sync android
 
-      - name: Configure localhost-only API access
+      - name: Configure Android foreground engine and local API
         run: python3 scripts/configure-android-local-api.py
 
       - name: Configure Android Keystore credential vault
@@ -60,7 +85,7 @@ jobs:
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: dominion-ai-trading-desk-debug-apk
+          name: dominion-ai-trading-desk-android-debug
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
