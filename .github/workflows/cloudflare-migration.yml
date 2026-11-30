@@ -37,6 +37,14 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Test fail-closed Cloudflare Worker routes
         run: npm test
+      - name: Set up Python for phone bridge tests
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Test phone-to-cloud HMAC sender
+        run: |
+          python -m pip install --disable-pip-version-check -r requirements-dev.txt
+          python -m pytest -q tests/test_crypto_phone_bridge.py
       - name: Build legacy Android web bundle
         run: npm run build:legacy
       - name: Build Next.js application
