@@ -1,89 +1,89 @@
-## Scheduled execution runtime
+# cTrader demo engine — Cloudflare migration
 
-The one-minute scheduled function only signs and submits an internal trigger. The actual cTrader WebSocket execution cycle runs in an authenticated Netlify Background Function (up to the platform's 15-minute background limit), with an HMAC-verified trigger, replay protection, and a durable single-worker lock. This avoids doing broker scans and order reconciliation inside the scheduled function's 30-second execution window.
+## Current architecture
 
-The background worker remains disabled for new entries until the user separately authorizes cTrader trading scope and explicitly enables demo automation. Live-money execution is not implemented.
+The `cloudflare-backend-migration` branch moves the cTrader dashboard and execution backend to one Next.js application running through OpenNext on Cloudflare Workers.
 
-# cTrader demo execution service
+- **Worker:** `dominion-ai-trading-desk-api`
+- **Database:** Cloudflare D1, bound as `CTRADER_DB`
+- **Scheduler:** Cloudflare Cron, every five minutes (`*/5 * * * *`)
+- **Broker endpoint:** cTrader demo Open API only, `wss://demo.ctraderapi.com:5036`
+- **Android crypto engine:** remains phone-local; the Worker receives only HMAC-authenticated, allowlisted status snapshots.
+- **Existing Worker:** `dominion-ai-trading-desk` is a separate legacy service and must not be overwritten.
 
-## Architecture
+The Worker currently has a temporary starter deployment. The Dominion application source is in GitHub but has not yet been deployed to that Worker. Do not treat the starter deployment as the product.
 
-The two Netlify accounts have separate responsibilities:
+## Authorization and secrets
 
-- **New account — dashboard:** `dominion-ai-trading-desk-new`. It serves the user interface and an authenticated control proxy.
-- **Existing account — cTrader backend:** `dominion-ai-trading-desk-p7cp`. It retains the cTrader OAuth callback, encrypted token store, status endpoints and the scheduled demo execution function.
-- **Broker:** Pepperstone cTrader demo. The execution module connects only to `wss://demo.ctraderapi.com:5036`; it does not select a live endpoint.
+The administrator signs in using a first-party, signed, HttpOnly, Secure session cookie. Login attempts are rate-limited in D1. cTrader OAuth is started from the authenticated dashboard and must request the separate `trading` permission. The callback:
 
-The dashboard does not receive cTrader access tokens. The new account's server-side proxy signs control requests with HMAC; the old backend verifies the signature, timestamp and one-time nonce before changing the stored engine configuration.
+1. Validates the administrator session and one-time OAuth state.
+2. Exchanges the authorization code with cTrader.
+3. Connects to the demo Open API and checks the granted permission scope.
+4. Rejects live accounts and verifies the selected demo account by authenticating it.
+5. Encrypts the token using AES-256-GCM before saving it in D1.
+6. Records that authorization succeeded; OAuth itself does not place an order.
 
-## Authorization
+Configure these values privately in Cloudflare Worker settings. Never commit or send their values in chat.
 
-The existing `accounts` / view-only authorization remains in `account/tokens` and `account/status`.
+| Name | Cloudflare type |
+|---|---|
+| `CTRADER_CLIENT_ID` | Variable |
+| `CTRADER_CLIENT_SECRET` | Secret |
+| `CTRADER_REDIRECT_URI` | Variable |
+| `CTRADER_TOKEN_ENCRYPTION_KEY` | Secret — base64-encoded 32-byte key |
+| `DOMINION_ADMIN_PASSWORD` | Secret — at least 16 characters |
+| `DOMINION_SESSION_SECRET` | Secret — at least 32 characters |
+| `CRYPTO_PHONE_BRIDGE_SECRET` | Secret — at least 32 characters |
 
-A separate dashboard link starts the cTrader OAuth flow with the `trading` scope. The callback verifies permission scope 1 and confirms that the selected account is a demo account. It encrypts the new token separately under:
+The registered redirect URL must exactly match:
 
-- `account/trading-tokens`
-- `account/trading-status`
+```
+https://dominion-ai-trading-desk-api.ojuoluwamathew2022.workers.dev/api/ctrader/oauth/callback
+```
 
-The view-only token is never overwritten. The scheduled engine refuses to run without a connected demo trading status, scope 1, a verified demo account ID and the existing encryption key. Spotware approval may be required before cTrader grants trading permission.
+## Scheduled demo cycle
 
-## Scheduled engine
+The Cron handler calls `runCTraderDemoStrategyCycle`. The cycle is fail-closed and requires:
 
-`ctrader-engine-cycle.mts` is a Netlify Scheduled Function configured for one cycle per minute. It is not a persistent WebSocket process and does not provide second-by-second Forex execution.
+- D1 storage and a valid, enabled demo-only engine configuration.
+- A separately authorized cTrader trading-scope token.
+- A verified demo account and a valid account session.
+- Reconciled broker positions and pending orders.
+- Complete account, daily-deal, cash-flow and symbol-rule data.
+- Fresh quotes and candle data.
+- Risk, spread, slippage, margin, volume, commission and protective-distance checks.
 
-The engine configuration is stored in Netlify Blobs at `account/engine-config`. If no configuration exists, automation is disabled. The dashboard can configure the timeframe profile (scalp/intraday/swing), broker symbol watchlist, minimum confluence score, London/New York session filter, risk per trade and daily-loss stop. The dashboard displays an explicit Demo/Testnet account mode and a visible but disabled Live option; this is a status/control affordance only, not a live execution route. Risk can be reduced below the hard limits but cannot be raised above 0.5% per trade or 2% daily loss. The dashboard can enable automation only after trading authorization is verified and the user confirms the demo-automation warning.
+A qualifying candidate is durably reserved in D1 before a single broker submission. A transport timeout or ambiguous response is marked unknown and must be reconciled; it is never blindly retried. A confirmed fill must match the authorized account and have verified broker-side stop-loss and take-profit protection.
 
-The cycle:
-1. Acquires a short-lived lock to avoid overlapping runs.
-2. Loads and, when necessary, refreshes the encrypted trading token.
-3. Authenticates the application and the verified demo account.
-4. Reads account, positions, pending orders, symbol rules, quotes, candle history, closed deals and cash-flow history.
-5. Evaluates the configured multi-timeframe confluence strategy.
-6. Applies risk, commission, spread, slippage, volume, stop-distance and margin checks.
-7. Sends at most one market-range demo order, with stop-loss and take-profit attached.
-8. Reconciles the broker position and confirms protective levels. If a bot-filled position is unprotected, it requests an emergency close.
-9. Manages an open bot position: strategy-invalidation exit, break-even stop at 1R, partial close at 2R where broker volume rules allow, and a broker-side 3R target for the remaining position.
+When a bot-owned position exists, the cycle reconciles it and manages the position rather than opening another one. Emergency close, partial close and protection changes require broker-state confirmation before local state is advanced.
 
-Pausing automation blocks new entries but continues managing an already-open bot position. The broker-side stop-loss and take-profit remain active if the scheduled function is delayed or unavailable.
+The five-minute Cron cadence is not second-by-second Forex execution. The engine must remain disabled until the user has completed trading-scope authorization and explicitly enables demo automation.
 
-## Risk and execution gates
+## Risk limits and boundaries
 
-- Maximum planned price risk plus estimated round-trip commission: **0.5% of account equity per trade**; the user may configure a lower value down to 0.05%.
-- Daily realized plus bot-position mark-to-market loss stop: **2% maximum**, configurable down to 0.5%. Deal and cash-flow history must be complete to calculate the realized component.
-- Maximum one open position; existing pending orders block a new entry.
-- Maximum spread: **20 bps**.
-- Maximum market-range slippage: **15 bps**.
-- Expected margin must be returned and must not exceed **50% of account equity**.
-- Broker minimum/maximum/step volume, minimum stop distances and short-selling permissions are checked.
-- Commission details must be available and supported by the calculation. Unknown commission data blocks an entry.
-- The initial risk model supports a USD-denominated cTrader account and symbols whose quote asset matches the account deposit asset. Unsupported currency conversions are blocked rather than guessed.
-- The 40% notional allocation cap applies to Crypto, not leveraged Forex/Gold positions.
+- Maximum planned risk including estimated commission: 0.5% of equity per trade; lower values are allowed.
+- Daily realized plus bot-position mark-to-market loss stop: 2%; lower values are allowed.
+- Maximum one open bot position.
+- Maximum spread: 20 bps.
+- Maximum market-range slippage: 15 bps.
+- Expected margin must be returned and must not exceed 50% of equity.
+- Broker volume, step, minimum stop-distance and short-selling rules are enforced.
+- The initial risk model requires a USD-denominated account and compatible quote assets. Unsupported currency conversions block entries.
+- Live account endpoints, live token storage and live order execution are not enabled.
 
-These are conservative software gates, not a guarantee against gaps, broker outages, rejected orders or losses.
+These controls reduce risk but cannot guarantee fills, prevent gaps, or guarantee profitability.
 
-## Control and environment configuration
+## Release and acceptance gates
 
-The old backend needs its existing server-side variables:
+The source workflow builds and validates the Worker without deploying it. The following are still required before the single user-approved final deployment:
 
-- `CTRADER_CLIENT_ID`
-- `CTRADER_CLIENT_SECRET`
-- `CTRADER_TOKEN_ENCRYPTION_KEY`
+1. Configure and verify the seven runtime variables/secrets above.
+2. Replace the temporary starter Worker with the Dominion OpenNext build and activate the D1 binding.
+3. Verify administrator login and cTrader OAuth against the user's real demo account with trading permission.
+4. Run a controlled demo order, verify its protective orders, and verify its close and restart/reconciliation behavior.
+5. Complete the Android APK build, install it on the target phone, and verify the phone-to-Worker heartbeat.
+6. Complete the separate Binance Spot Testnet order-and-close test from the phone-local engine.
+7. Run the final acceptance suite and obtain the user's explicit approval before deployment.
 
-The **same newly generated** `DOMINION_CONTROL_API_SECRET` must be configured as a server-side environment variable in both Netlify accounts. Never place it in browser code, source control, a chat message or a public build artifact.
-
-The new dashboard project must remain protected by Netlify team login so the control proxy can verify `context.user`. The old backend control endpoint accepts only valid HMAC-signed requests from that proxy.
-
-## Deployment and activation
-
-This development branch is not deployed. No new cTrader demo order has been placed by this implementation.
-
-Before activation:
-1. Complete the full code and security review.
-2. Configure the shared control secret in both accounts.
-3. Verify the old backend still retains the existing view-only authorization.
-4. Complete the separate cTrader demo trading authorization after Spotware approval.
-5. Deploy both accounts together in the single final deployment approved by the user.
-6. Confirm status and run read-only reconciliation first.
-7. The user must explicitly enable demo automation in the dashboard before the scheduled engine can place demo orders.
-
-Live-money trading remains disabled in code. The UI's Live option is visibly locked and cannot be selected. There is no live endpoint, live OAuth token store, live account selector or live activation path. A future live route requires a separate implementation and security review, not merely enabling this disabled UI option.
+No live-money execution is authorized. No claim of successful broker execution should be made until the relevant demo or Testnet action has been observed and reconciled at the broker.
