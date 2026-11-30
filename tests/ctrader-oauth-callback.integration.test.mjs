@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import worker from "../src/worker.js";
+import { handleCTraderOAuthCallback } from "../src/cloudflare/ctrader-oauth-callback.js";
 
 class MockWebSocket {
   constructor(url) {
@@ -71,7 +71,7 @@ test("OAuth callback consumes state, verifies demo trading access, encrypts toke
   };
   const encryptionKey = Buffer.alloc(32, 7).toString("base64");
   try {
-    const response = await worker.fetch(
+    const response = await handleCTraderOAuthCallback(
       new Request("https://desk.example/api/ctrader/oauth/callback?code=one-time-code&state=" + "A".repeat(43)),
       {
         CTRADER_DB: db,
@@ -112,7 +112,7 @@ test("OAuth callback rejects missing browser state before token exchange", async
     throw new Error("Unexpected token request");
   };
   try {
-    const response = await worker.fetch(
+    const response = await handleCTraderOAuthCallback(
       new Request("https://desk.example/api/ctrader/oauth/callback?code=one-time-code"),
       { CTRADER_DB: { prepare() { throw new Error("Should not access D1"); } } }
     );
