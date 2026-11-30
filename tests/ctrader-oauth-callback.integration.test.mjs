@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { handleCTraderOAuthCallback } from "../src/cloudflare/ctrader-oauth-callback.js";
+import { createAdminSessionCookie } from "../src/cloudflare/dominion-admin-auth.js";
+
+const ADMIN_SESSION_SECRET = "integration-test-admin-session-secret-long-enough";
 
 class MockWebSocket {
   constructor(url) {
@@ -71,9 +74,11 @@ test("OAuth callback consumes state, verifies demo trading access, encrypts toke
   };
   const encryptionKey = Buffer.alloc(32, 7).toString("base64");
   try {
+    const adminCookie = (await createAdminSessionCookie(ADMIN_SESSION_SECRET)).split(";")[0];
     const response = await handleCTraderOAuthCallback(
-      new Request("https://desk.example/api/ctrader/oauth/callback?code=one-time-code&state=" + "A".repeat(43)),
+      new Request("https://desk.example/api/ctrader/oauth/callback?code=one-time-code&state=" + "A".repeat(43), { headers: { cookie: adminCookie } }),
       {
+        DOMINION_SESSION_SECRET: ADMIN_SESSION_SECRET,
         CTRADER_DB: db,
         CTRADER_CLIENT_ID: "test-client",
         CTRADER_CLIENT_SECRET: "test-secret",
@@ -114,9 +119,10 @@ test("OAuth callback rejects missing browser state before token exchange", async
     throw new Error("Unexpected token request");
   };
   try {
+    const adminCookie = (await createAdminSessionCookie(ADMIN_SESSION_SECRET)).split(";")[0];
     const response = await handleCTraderOAuthCallback(
-      new Request("https://desk.example/api/ctrader/oauth/callback?code=one-time-code"),
-      { CTRADER_DB: { prepare() { throw new Error("Should not access D1"); } } }
+      new Request("https://desk.example/api/ctrader/oauth/callback?code=one-time-code", { headers: { cookie: adminCookie } }),
+      { DOMINION_SESSION_SECRET: ADMIN_SESSION_SECRET, CTRADER_DB: { prepare() { throw new Error("Should not access D1"); } } }
     );
     assert.equal(response.status, 400);
     assert.equal(tokenRequestMade, false);
