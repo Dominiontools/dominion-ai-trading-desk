@@ -178,7 +178,7 @@ def test_native_emergency_close_rechecks_exchange_state_before_any_close(monkeyp
             self.allow_orders = True
 
         def account(self):
-            return {"canTrade": True}
+            return {"canTrade": True, "canWithdraw": False}
 
         def reconcile_protected_buy_otoco(self, *, symbol, list_client_order_id):
             calls["reconcile"] += 1
