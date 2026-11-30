@@ -69,6 +69,10 @@ npm run check:cloudflare-worker
 
 GitHub Actions validates the source and builds the Worker without deploying it. The manual APK workflow is separate. Do not run the deploy script during development.
 
+## Cloudflare Workers Builds
+
+The `dominion-ai-trading-desk-api` Worker is connected to this repository on `cloudflare-backend-migration`. Workers Builds uses `npm run build:cloudflare` followed by `npx wrangler deploy`, with repository root `/`. This integration is configured separately from the existing `dominion-ai-trading-desk` Worker.
+
 ## Release rule
 
 All remaining integrations and acceptance tests must be completed first. The user requires one coordinated final deployment only, after explicitly approving it. Until then, preserve existing Netlify and Cloudflare production services and keep all live-money execution disabled.
