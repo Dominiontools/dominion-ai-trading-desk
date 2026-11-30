@@ -154,6 +154,7 @@ class BinanceTestnetSignalRouter:
                     symbol=symbol,
                     list_client_order_id=order_id,
                     reference_price=str(emergency_price),
+                    protection_failure_authorized=True,
                 )
             except Exception as exc:
                 emergency_result = {
