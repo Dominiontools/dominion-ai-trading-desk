@@ -456,6 +456,42 @@ def test_emergency_flatten_requires_explicit_operator_approval(plan, tmp_path):
     assert lifecycle.last_result["status"] != "EMERGENCY_CLOSE_PENDING"
 
 
+def test_automatic_emergency_close_requires_current_journaled_protection_failure(
+    plan, tmp_path, monkeypatch,
+):
+    client = FakeClient({
+        "state": "UNPROTECTED_PARTIAL_FILL", "protected": False,
+        "action_required": True, "working_status": "PARTIALLY_FILLED",
+    })
+    lifecycle = BinanceProtectedLifecycle(
+        FakeGate(), client, journal_path=tmp_path / "lifecycle.json"
+    )
+    failed = lifecycle.submit_and_verify(plan, list_client_order_id="dominion123")
+    assert failed["status"] == "UNPROTECTED_PARTIAL_FILL"
+
+    from engine import binance_emergency_close
+    monkeypatch.setattr(
+        binance_emergency_close, "emergency_flatten_otoco",
+        lambda *args, **kwargs: {
+            "status": "EMERGENCY_FLAT_CONFIRMED",
+            "sold_quantity": "0.001",
+            "remaining_base_balance": "0",
+        },
+    )
+    with pytest.raises(PermissionError, match="current failed bot order"):
+        lifecycle.emergency_flatten(
+            symbol="BTCUSDT", list_client_order_id="other123",
+            reference_price="50000", protection_failure_authorized=True,
+        )
+    result = lifecycle.emergency_flatten(
+        symbol="BTCUSDT", list_client_order_id="dominion123",
+        reference_price="50000", protection_failure_authorized=True,
+    )
+    assert result["status"] == "EMERGENCY_FLAT_CONFIRMED"
+    assert result["halted"] is True
+    assert lifecycle.halted is True
+
+
 def test_emergency_flatten_is_write_ahead_persisted_and_keeps_engine_halted(plan, tmp_path):
     journal = tmp_path / "private" / "binance-lifecycle.json"
 
