@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Capacitor } from "@capacitor/core";
 import { Browser } from "@capacitor/browser";
+import { App as CapacitorApp } from "@capacitor/app";
 import { cloudApiUrl, cloudBackendConfigured } from "./cloud-api";
 
 type ConnectionStatus = {
@@ -39,7 +40,7 @@ export default function CTraderConnection() {
         const response = await fetch(cloudApiUrl(STATUS_PATH), {
           method: "GET",
           cache: "no-store",
-          credentials: "include"
+          credentials: "omit"
         });
         if (!response.ok) throw new Error("cTrader status unavailable");
         const data = await response.json() as StatusResponse;
@@ -52,9 +53,11 @@ export default function CTraderConnection() {
     };
     void refresh();
     const timer = window.setInterval(() => void refresh(), 30000);
+    const deepLink = CapacitorApp.addListener("appUrlOpen", () => { void refresh(); });
     return () => {
       active = false;
       window.clearInterval(timer);
+      void deepLink.then((listener) => listener.remove());
     };
   }, []);
 
