@@ -65,3 +65,7 @@ Before the first deployment, create a Cloudflare D1 database and apply `cloudfla
 ## Validation checkpoint (2026-11-30)
 
 The migration branch passed the Cloudflare security/route tests, phone bridge tests, legacy Android web bundle build, Next.js production build, OpenNext Worker build, and Worker dry-run validation on commit `1af4398`. This validates source compilation only; it does not validate a live cTrader demo connection, a phone-to-cloud relay session, or a production deployment. The Android APK smoke build is a separate one-time CI step.
+
+## Android APK smoke build checkpoint (2026-11-30)
+
+The source validation run passed on `1af4398`. A one-time APK compile smoke run is being triggered separately to validate Capacitor Android project generation, native credential-vault integration, and debug APK compilation. This is a build artifact only: it is not a production release and cannot complete cTrader authorization until the final HTTPS Cloudflare backend URL and runtime configuration are supplied.
