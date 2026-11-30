@@ -3,8 +3,28 @@
   "name": "dominion-ai-trading-desk",
   "main": "src/worker.js",
   "compatibility_date": "2026-11-28",
-  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
-  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
-  "triggers": { "crons": ["*/5 * * * *"] },
-  "observability": { "enabled": true }
+  "compatibility_flags": [
+    "nodejs_compat",
+    "global_fetch_strictly_public"
+  ],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  "triggers": {
+    "crons": [
+      "*/5 * * * *"
+    ]
+  },
+  "observability": {
+    "enabled": true
+  },
+  "d1_databases": [
+    {
+      "binding": "CTRADER_DB",
+      "database_name": "dominion-ai-trading-desk-db",
+      "database_id": "20d2cde7-dc0f-44ce-a517-452d50f83437",
+      "migrations_dir": "cloudflare/migrations"
+    }
+  ]
 }
