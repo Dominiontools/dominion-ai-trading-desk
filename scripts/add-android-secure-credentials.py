@@ -105,6 +105,75 @@ final class CredentialVault {
         deleteEncryptionKeyIfUnused();
     }
 
+    synchronized void savePhoneBridgeConfig(String endpoint, String secret) throws Exception {
+        java.net.URI uri = new java.net.URI(endpoint);
+        if (!"https".equals(uri.getScheme()) || uri.getHost() == null ||
+            uri.getUserInfo() != null || uri.getQuery() != null || uri.getFragment() != null ||
+            !"/api/crypto/phone/status".equals(uri.getPath()) ||
+            secret == null || secret.length() < 32 || secret.length() > 512) {
+            throw new IllegalArgumentException("Invalid phone bridge configuration.");
+        }
+        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreatePhoneBridgeKey());
+        byte[] encrypted = cipher.doFinal(secret.getBytes(StandardCharsets.UTF_8));
+        boolean committed = prefs.edit()
+            .putString("phone_bridge_endpoint_v1", endpoint)
+            .putString("phone_bridge_iv_v1", Base64.encodeToString(cipher.getIV(), Base64.NO_WRAP))
+            .putString("phone_bridge_secret_v1", Base64.encodeToString(encrypted, Base64.NO_WRAP))
+            .commit();
+        if (!committed) throw new IllegalStateException("Could not save phone bridge configuration.");
+    }
+
+    synchronized boolean hasPhoneBridgeConfig() {
+        return prefs.contains("phone_bridge_endpoint_v1") &&
+            prefs.contains("phone_bridge_iv_v1") && prefs.contains("phone_bridge_secret_v1");
+    }
+
+    synchronized String[] loadPhoneBridgeConfig() throws Exception {
+        if (!hasPhoneBridgeConfig()) return null;
+        String endpoint = prefs.getString("phone_bridge_endpoint_v1", null);
+        byte[] iv = Base64.decode(prefs.getString("phone_bridge_iv_v1", ""), Base64.NO_WRAP);
+        byte[] ciphertext = Base64.decode(prefs.getString("phone_bridge_secret_v1", ""), Base64.NO_WRAP);
+        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+        cipher.init(Cipher.DECRYPT_MODE, getOrCreatePhoneBridgeKey(), new GCMParameterSpec(128, iv));
+        String secret = new String(cipher.doFinal(ciphertext), StandardCharsets.UTF_8);
+        return new String[] { endpoint, secret };
+    }
+
+    synchronized String phoneBridgeEndpoint() {
+        return prefs.getString("phone_bridge_endpoint_v1", "");
+    }
+
+    synchronized void clearPhoneBridgeConfig() throws Exception {
+        if (!prefs.edit().remove("phone_bridge_endpoint_v1")
+            .remove("phone_bridge_iv_v1").remove("phone_bridge_secret_v1").commit()) {
+            throw new IllegalStateException("Could not clear phone bridge configuration.");
+        }
+        KeyStore store = KeyStore.getInstance("AndroidKeyStore");
+        store.load(null);
+        if (store.containsAlias("dominion_phone_bridge_aes_gcm_v1")) {
+            store.deleteEntry("dominion_phone_bridge_aes_gcm_v1");
+        }
+    }
+
+    private SecretKey getOrCreatePhoneBridgeKey() throws Exception {
+        final String alias = "dominion_phone_bridge_aes_gcm_v1";
+        KeyStore store = KeyStore.getInstance("AndroidKeyStore");
+        store.load(null);
+        if (store.containsAlias(alias)) {
+            return ((KeyStore.SecretKeyEntry) store.getEntry(alias, null)).getSecretKey();
+        }
+        KeyGenerator generator = KeyGenerator.getInstance(
+            KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
+        generator.init(new KeyGenParameterSpec.Builder(
+            alias, KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setRandomizedEncryptionRequired(true)
+            .build());
+        return generator.generateKey();
+    }
+
     private SecretKey getOrCreateKey() throws Exception {
         KeyStore store = KeyStore.getInstance("AndroidKeyStore");
         store.load(null);
@@ -229,6 +298,48 @@ def main():
             call.resolve(result);
         } catch (Exception error) {
             call.reject("Could not change the Binance Testnet execution setting.");
+        }
+    }
+''');
+
+
+    if "savePhoneBridgeConfig" not in text:
+        append_methods(r'''
+    @PluginMethod
+    public void savePhoneBridgeConfig(PluginCall call) {
+        try {
+            String endpoint = call.getString("endpoint");
+            String secret = call.getString("secret");
+            new CredentialVault(getContext()).savePhoneBridgeConfig(endpoint, secret);
+            JSObject result = new JSObject();
+            result.put("saved", true);
+            result.put("storage", "ANDROID_KEYSTORE_AES_GCM_SEPARATE_KEY");
+            call.resolve(result);
+        } catch (IllegalArgumentException error) {
+            call.reject("The HTTPS phone bridge URL or secret format is invalid.");
+        } catch (Exception error) {
+            call.reject("Could not securely save the phone bridge configuration.");
+        }
+    }
+
+    @PluginMethod
+    public void phoneBridgeConfigStatus(PluginCall call) {
+        CredentialVault vault = new CredentialVault(getContext());
+        JSObject result = new JSObject();
+        result.put("configured", vault.hasPhoneBridgeConfig());
+        result.put("endpoint", vault.phoneBridgeEndpoint());
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void clearPhoneBridgeConfig(PluginCall call) {
+        try {
+            new CredentialVault(getContext()).clearPhoneBridgeConfig();
+            JSObject result = new JSObject();
+            result.put("cleared", true);
+            call.resolve(result);
+        } catch (Exception error) {
+            call.reject("Could not clear the phone bridge configuration.");
         }
     }
 ''');
