@@ -82,7 +82,7 @@ export default function CryptoPhoneCloudStatus() {
       {!connected || !status ? (
         <div className="decision-empty">
           <div>
-            <b>{loading ? "Checking the latest phone heartbeat…" : data?.error === "ACCESS_AUTH_REQUIRED" || data?.error === "ACCESS_TOKEN_INVALID" ? "Cloudflare Access authentication required" : "No fresh phone heartbeat"}</b>
+            <b>{loading ? "Checking the latest phone heartbeat…" : data?.error === "ADMIN_AUTH_REQUIRED" || data?.error === "ADMIN_SESSION_EXPIRED" ? "Administrator sign-in required" : "No fresh phone heartbeat"}</b>
             <span>{data?.error ? `Status endpoint: ${data.error}. ` : ""}The dashboard only reports connected when a signed phone heartbeat has arrived within the last 180 seconds. This panel does not start the phone engine or enable orders.</span>
           </div>
         </div>
