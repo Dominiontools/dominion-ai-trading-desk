@@ -65,7 +65,7 @@
 .ctrader-connection.is-connected{border-color:#285b4c}
 .ctrader-connection.is-connected .ctrader-dot{background:#70caa7}
 .ctrader-label{font-size:9px;letter-spacing:.7px;color:#cbd6e6;white-space:nowrap}
-.ctrader-reconnect{font-size:10px;color:#f0c879;text-decoration:none;border-left:1px solid #34445c;padding-left:8px;white-space:nowrap}
+.ctrader-reconnect{font:inherit;font-size:10px;color:#f0c879;text-decoration:none;border:0;border-left:1px solid #34445c;background:transparent;padding:4px 0 4px 8px;white-space:nowrap;cursor:pointer}.ctrader-reconnect:disabled{opacity:.45;cursor:not-allowed}
 .ctrader-reconnect:hover{text-decoration:underline}
 @media(max-width:700px){.top-actions{flex-wrap:wrap;justify-content:flex-start}.ctrader-connection{flex-wrap:wrap}.ctrader-label{white-space:normal}}
 
