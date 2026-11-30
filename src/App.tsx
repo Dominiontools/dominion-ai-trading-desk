@@ -277,7 +277,34 @@ function CryptoMonitorPanel({ settingsOnly = false }: { settingsOnly?: boolean }
 
   const setTestnetAutomation = useCallback(async (enabled: boolean) => {
     if (!isNativeApp || testnetAutomationBusy || (enabled && !credentialSaved)) return;
-    if (enabled && !window.confirm("Enable automated BUY orders on Binance Spot TESTNET only? This can submit simulated orders when a valid signal passes all risk checks. Live trading is not enabled.")) return;
+    if (enabled) {
+      setTestnetAutomationBusy(true);
+      setTestnetAutomationMessage("Checking Binance Spot Testnet key permissions…");
+      try {
+        const account = await TradingEngine.getBinanceTestnetAccount();
+        setTestnetAccount(account);
+        if (!account.connected || account.can_trade !== true || account.can_withdraw !== false) {
+          setTestnetAutomationMessage(
+            !account.connected
+              ? "Automation blocked: verify the Binance Spot Testnet account first."
+              : account.can_withdraw !== false
+                ? "Automation blocked: disable withdrawal permission on the Binance Testnet API key."
+                : "Automation blocked: the Testnet key must have Spot trading permission."
+          );
+          setTestnetAutomationBusy(false);
+          return;
+        }
+      } catch {
+        setTestnetAutomationMessage("Automation blocked: the Binance Testnet permissions could not be verified.");
+        setTestnetAutomationBusy(false);
+        return;
+      }
+      if (!window.confirm("Enable automated BUY orders on Binance Spot TESTNET only? This can submit simulated orders when a valid signal passes all risk checks. Live trading is not enabled.")) {
+        setTestnetAutomationBusy(false);
+        setTestnetAutomationMessage("Automated Testnet orders remain OFF.");
+        return;
+      }
+    }
     setTestnetAutomationBusy(true);
     setTestnetAutomationMessage(enabled ? "Enabling Testnet automation…" : "Disabling Testnet automation…");
     try {
