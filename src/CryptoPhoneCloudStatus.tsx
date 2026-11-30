@@ -44,7 +44,7 @@ export default function CryptoPhoneCloudStatus() {
       if (busy) return;
       busy = true;
       try {
-        const response = await fetch("/api/crypto/phone/status", {
+        const response = await fetch("/api/crypto/phone/read", {
           method: "GET", cache: "no-store", credentials: "same-origin",
           headers: { "Accept": "application/json" }
         });
