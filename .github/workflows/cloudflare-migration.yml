@@ -41,3 +41,5 @@ jobs:
         run: npm run build
       - name: Build Cloudflare OpenNext Worker
         run: npm run build:cloudflare
+      - name: Validate custom Worker entrypoint without deploying
+        run: npm run check:cloudflare-worker
