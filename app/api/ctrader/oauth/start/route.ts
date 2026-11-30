@@ -1,5 +1,6 @@
 import { createOAuthState } from "../../../../../src/cloudflare/ctrader-d1-store.js";
 import { buildCTraderAuthorizationUrl } from "../../../../../src/cloudflare/ctrader-oauth.js";
+import { verifyAdminSession } from "../../../../../src/cloudflare/dominion-admin-auth.js";
 import { getCTraderRuntimeEnv } from "../../../../../src/cloudflare/next-runtime";
 
 export const runtime = "nodejs";
@@ -16,12 +17,19 @@ function makeState(): string {
 }
 
 export async function GET(request: Request) {
-  const url = new URL(request.url);
   const env = getCTraderRuntimeEnv();
+  const auth = await verifyAdminSession(request, env.DOMINION_SESSION_SECRET ?? "");
+  if (!auth.ok) {
+    return Response.json({ ok: false, error: auth.error }, {
+      status: auth.error === "ADMIN_AUTH_REQUIRED" || auth.error === "ADMIN_SESSION_EXPIRED" ? 401 : 403,
+      headers: { "cache-control": "no-store" }
+    });
+  }
   if (!env.CTRADER_DB) {
     return Response.json({ ok: false, error: "ctrader_storage_unavailable" }, { status: 503 });
   }
 
+  const url = new URL(request.url);
   const accessKind = url.searchParams.get("mode") ?? "view-only";
   if (accessKind !== "view-only" && accessKind !== "trading") {
     return Response.json({ ok: false, error: "invalid_access_mode" }, { status: 400 });
@@ -37,11 +45,7 @@ export async function GET(request: Request) {
     const state = makeState();
     await createOAuthState(env.CTRADER_DB, state, accessKind);
     const authorizationUrl = buildCTraderAuthorizationUrl({
-      clientId,
-      redirectUri,
-      requestOrigin: url.origin,
-      accessKind,
-      state
+      clientId, redirectUri, requestOrigin: url.origin, accessKind, state
     });
     return new Response(null, {
       status: 302,
