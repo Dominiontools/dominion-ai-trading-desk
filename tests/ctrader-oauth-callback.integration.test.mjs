@@ -83,6 +83,7 @@ test("OAuth callback consumes state, verifies demo trading access, encrypts toke
     );
     assert.equal(response.status, 200);
     assert.match(await response.text(), /demo-trading permission was verified/i);
+    assert.match(await response.text(), /com\.dominion\.aitradingdesk:\/\/ctrader-authorized/);
     assert.match(response.headers.get("set-cookie"), /Max-Age=0/);
     const tokenWrite = calls.find((entry) => entry.sql.startsWith("INSERT INTO ctrader_tokens"));
     assert.ok(tokenWrite, "encrypted token row should be saved");
