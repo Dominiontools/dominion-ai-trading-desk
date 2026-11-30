@@ -3,6 +3,7 @@ import { verifyCTraderDemoAccount } from "./ctrader-demo-verification.js";
 import { validateCTraderTokenResponse } from "./ctrader-oauth.js";
 import { encryptCTraderTokenRecord } from "./ctrader-token-crypto.js";
 import { saveCTraderEngineStatus } from "./ctrader-engine-status-store.js";
+import { verifyAdminSession } from "./dominion-admin-auth.js";
 
 const COOKIE_NAME = "dominion_ctrader_oauth_state";
 const COOKIE_PATH = "/api/ctrader/oauth/callback";
@@ -40,6 +41,8 @@ function html(title, message, status = 200, clearCookie = false, returnToApp = f
 /** Framework-independent callback handler; the Next.js route supplies its Cloudflare bindings. */
 export async function handleCTraderOAuthCallback(request, env) {
   const url = new URL(request.url);
+  const admin = await verifyAdminSession(request, env?.DOMINION_SESSION_SECRET ?? "");
+  if (!admin.ok) return html("Administrator sign-in required", "Your Dominion administrator session is missing or expired. Sign in again and restart cTrader authorization.", admin.error === "ADMIN_AUTH_REQUIRED" || admin.error === "ADMIN_SESSION_EXPIRED" ? 401 : 403, true);
   if (!env?.CTRADER_DB) return html("Setup incomplete", "Secure cTrader storage is not configured.", 503, true);
 
   const code = url.searchParams.get("code");
