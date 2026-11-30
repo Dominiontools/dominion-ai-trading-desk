@@ -8,7 +8,7 @@ For $20 quote-currency equity, the planned per-trade risk ceiling is $0.10 and t
 
 The Android local crypto service can construct the Binance Spot Testnet client, risk context provider, lifecycle journal, and signal router when the user explicitly enables Testnet automation and supplies credentials from the native credential vault. The client is pinned to https://testnet.binance.vision; production exchange hosts are rejected.
 
-The router currently accepts validated crypto BUY setups only. It fetches symbol filters and authenticated commission rates, prepares a risk-sized plan, and submits a Binance OTOCO bracket: BUY LIMIT entry with FOK time-in-force, SELL LIMIT_MAKER take-profit, and SELL STOP_LOSS_LIMIT stop-loss.
+The router currently accepts validated crypto BUY setups only. Before enabling automation, the native app verifies that the Testnet account confirms Spot trading permission and explicitly reports withdrawal permission disabled. The risk-context provider repeats this check on every fresh account snapshot and fails closed if the permission is enabled or missing. It fetches symbol filters and authenticated commission rates, prepares a risk-sized plan, and submits a Binance OTOCO bracket: BUY LIMIT entry with FOK time-in-force, SELL LIMIT_MAKER take-profit, and SELL STOP_LOSS_LIMIT stop-loss.
 
 A response is not treated as proof of protection. The lifecycle confirms the entry and both exit legs through exchange queries. It persists the order-list ID, symbol, and planned risk before submission, rejects duplicate IDs, and halts on uncertain or unresolved state.
 
