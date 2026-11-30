@@ -26,7 +26,7 @@ The HMAC secret is a separate bridge secret, never a Binance key or cTrader OAut
 3. Add it as the Worker runtime secret `CRYPTO_PHONE_BRIDGE_SECRET`.
 4. Keep the same secret in Android Keystore only. Do not put it in GitHub, a JavaScript bundle, local files, logs, or Binance credential fields.
 
-The receiver currently exists in the development branch. The native Android sender and UI provisioning step are still outstanding; do not configure a secret or expect a phone heartbeat yet. The bridge is not considered connected until an Android relay smoke test succeeds.
+The development branch now includes a Python HMAC sender, a 30-second optional heartbeat loop, Android Keystore storage using a dedicated encryption-key alias, and Settings controls to save/clear the HTTPS endpoint and bridge secret. The Android foreground service loads the secret natively and passes it only to the embedded Python sender; it is never returned to JavaScript. The app must be stopped and restarted after changing bridge settings. These source changes are not yet a verified phone connection: do not treat the bridge as connected until the APK builds and a real-device relay smoke test succeeds.
 
 ## API
 
