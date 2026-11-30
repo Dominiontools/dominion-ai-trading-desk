@@ -29,7 +29,7 @@ No deployment is authorized until the user approves the final cutover.
 - `/api/ctrader/callback`: OAuth callback and authorization-code exchange.
 - `/api/ctrader/status`: verify the selected Pepperstone demo account and expose safe status.
 - `/api/ctrader/engine/status`: report engine state without exposing credentials.
-- `/api/ctrader/engine/control`: authenticated dashboard control; automation remains disabled by default.
+- `/api/ctrader/engine/control`: Dominion administrator-session-authenticated dashboard control; automation remains disabled by default.
 - `/api/ctrader/engine/run`: authenticated scheduled execution entrypoint.
 - Cloudflare Cron Trigger: invokes the scheduled execution cycle at the existing one-minute cadence.
 
@@ -54,7 +54,7 @@ consumption semantics. Execution locks require atomic acquisition and expiry.
 - Keep the cTrader demo WebSocket endpoint hard-coded; reject live account identifiers.
 - Preserve OAuth state validation, secure HttpOnly cookies, exact redirect URI checks, and
   separate view-only versus trading authorization.
-- Use Web Crypto HMAC verification and constant-time comparison for signed internal requests.
+- Use Web Crypto HMAC verification and constant-time comparison for signed internal requests and Dominion administrator sessions.
 - Never return access/refresh tokens, encryption keys, or raw broker payloads to the browser.
 - Keep scheduled automation disabled by default and require explicit dashboard enablement.
 - Keep live trading disabled; do not add production trading endpoints.
@@ -67,7 +67,7 @@ consumption semantics. Execution locks require atomic acquisition and expiry.
    behavior. No production writes.
 2. Implement Cloudflare Worker routing and D1 schema in this branch only.
 3. Port OAuth callback and status with Web Crypto and separate Cloudflare storage.
-4. Port authenticated engine control and replay protection.
+4. Port administrator-session-authenticated engine control and replay protection.
 5. Port the scheduled worker and execution-cycle dependencies; verify outbound cTrader
    WebSocket compatibility and runtime limits before enabling any cycle.
 6. Port the dashboard proxy and update API base URLs only on the Cloudflare branch.
