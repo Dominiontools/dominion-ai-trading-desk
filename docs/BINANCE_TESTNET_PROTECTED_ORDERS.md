@@ -30,7 +30,7 @@ The risk-context provider treats any non-zero non-USDT Spot balance as an unmana
 
 A partial entry fill is explicitly classified as `UNPROTECTED_PARTIAL_FILL`. The lifecycle does not report it as protected, does not submit another entry, persists the halt across restarts, and requires operator review. Regression tests cover this state.
 
-The Binance lifecycle currently fails closed when protection cannot be confirmed. It halts new entries and reports that operator action is required. **Automatic market flattening of an unexpected filled-but-unprotected Binance Testnet position is not yet implemented.** Do not treat the Binance route as fully end-to-end accepted until that emergency path is implemented and tested.
+The Binance lifecycle fails closed when protection cannot be confirmed and halts new entries. The signal router now requests one narrowly scoped automatic emergency close for the exact journaled bot order when the current recorded result is an unprotected partial fill, unconfirmed protection, or uncertain submission. The lifecycle validates that recorded state before accepting the authorization. Manual emergency close remains gated by native Android confirmation. This automated path is covered by regression tests but still requires a real Spot Testnet exercise before end-to-end acceptance.
 
 The separate cTrader demo engine does include emergency close handling for bot-owned positions found without protective SL/TP, and closes bot-owned positions when its daily-loss stop is reached. That cTrader capability does not apply to Binance.
 
