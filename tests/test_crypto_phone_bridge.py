@@ -45,7 +45,7 @@ def test_hmac_headers_match_cloud_signature_format():
     assert headers["X-Dominion-Timestamp"] == timestamp
     assert headers["X-Dominion-Nonce"] == nonce
     assert re.fullmatch(r"[0-9a-f]{64}", headers["X-Dominion-Signature"])
-    message = (timestamp + "\\n" + nonce + "\\n" + '{"mode":"PAPER_ONLY"}').encode()
+    message = (timestamp + "\n" + nonce + "\n" + '{"mode":"PAPER_ONLY"}').encode()
     expected = hmac.new(("s" * 48).encode(), message, hashlib.sha256).hexdigest()
     assert headers["X-Dominion-Signature"] == expected
 
