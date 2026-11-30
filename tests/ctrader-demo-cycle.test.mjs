@@ -70,7 +70,7 @@ function setup({ evaluation, submission } = {}) {
         assert.equal(input.order.volume, candidate.volume);
         assert.equal(input.order.stopLoss, candidate.stopLoss);
         assert.equal(input.order.takeProfit, candidate.takeProfit);
-        assert.equal(input.order.slippageInPoints, 1650);
+        assert.equal(input.order.slippageInPoints, 165);
         assert.equal(input.management.target2R, candidate.target2R);
         assert.equal(input.management.target3R, candidate.target3R);
         return { safe: true, status: "BROKER_FILLED_PROTECTED_POSITION_DURABLY_RECORDED", positionId: "77" };

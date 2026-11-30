@@ -146,6 +146,30 @@ test("rejects a position that does not match the broker order's linked position 
   assert.equal(confirmCalled, false);
 });
 
+test("rejects a broker position whose symbol, side, volume, or protection differs from the submitted order", async (t) => {
+  const cases = [
+    ["symbol", (response) => { response.position.tradeData.symbolId = 2; }],
+    ["side", (response) => { response.position.tradeData.tradeSide = 2; }],
+    ["volume", (response) => { response.position.tradeData.volume = 2000; }],
+    ["stop loss", (response) => { response.position.stopLoss = 1.07; }],
+    ["take profit", (response) => { response.position.takeProfit = 1.14; }]
+  ];
+  for (const [name, mutate] of cases) {
+    await t.test(name, async () => {
+      const response = execution();
+      mutate(response);
+      let confirmCalled = false;
+      const result = await submitAndConfirmCTraderDemoOrder({
+        ...base,
+        submitOnce: async () => ({ submitted: true, brokerResponse: response }),
+        confirmFromBroker: async () => { confirmCalled = true; return { confirmed: true, safe: true }; }
+      });
+      assert.equal(result.status, "SUBMITTED_BROKER_POSITION_DOES_NOT_MATCH_ORDER");
+      assert.equal(confirmCalled, false);
+    });
+  }
+});
+
 test("does not reconcile or confirm when submission outcome is unknown", async () => {
   let reconcileCalled = false;
   const result = await submitAndConfirmCTraderDemoOrder({
