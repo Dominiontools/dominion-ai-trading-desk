@@ -59,3 +59,8 @@ When the router receives a known unprotected or partially filled entry result, i
 Any missing response, open order, locked balance, filter problem, partial market execution, residual asset, or uncertain cancellation leaves execution halted for operator review. The emergency client ID is derived deterministically from the bot order-list ID; an ambiguous request is never blindly resubmitted. A confirmed flat result still leaves new entries halted until the operator reviews the event.
 
 This workflow does not use production Binance hosts or live credentials. It has not yet been verified with an actual Binance Spot Testnet order; automated tests and the final end-to-end Testnet exercise remain required.
+
+
+## Latest development verification
+
+The Cloudflare migration workflow passed on commit d851457b6633446e55a231a1e1b3fae7d28d43fd. That run completed the automated route tests, phone-to-cloud HMAC tests, Android web bundle build, Next.js build, Cloudflare OpenNext build, and Worker dry-run validation. The conditional Android APK smoke-build steps were skipped in that run. An APK smoke build is being requested separately; it is not a production deployment and does not execute trades.
