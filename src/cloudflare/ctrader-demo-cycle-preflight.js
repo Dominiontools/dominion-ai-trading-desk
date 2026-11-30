@@ -13,9 +13,9 @@ import {
 } from "./ctrader-execution-recovery-store.js";
 import {
   assertNoUnresolvedCTraderOrderIntents,
-  reconcileCTraderPositionState,
-  resolvePersistedCTraderFilledIntent
+  reconcileCTraderPositionState
 } from "./ctrader-execution-reconciliation.js";
+import { resolvePersistedCTraderFilledIntent } from "./ctrader-order-intent-recovery.js";
 import { evaluateCTraderDemoSession } from "./ctrader-session-guard.js";
 
 const DEFAULT_SERVICES = {

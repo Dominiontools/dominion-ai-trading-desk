@@ -106,7 +106,7 @@ test("repairs only a submitted intent whose exact client order ID is already sto
     positionId: "88", price: 1.1, stopLoss: 1.09, takeProfit: 1.13,
     tradeData: { symbolId: 10, tradeSide: 1, volume: 1000 }
   }];
-  const { resolvePersistedCTraderFilledIntent } = await import("../src/cloudflare/ctrader-execution-reconciliation.js");
+  const { resolvePersistedCTraderFilledIntent } = await import("../src/cloudflare/ctrader-order-intent-recovery.js");
   const result = await resolvePersistedCTraderFilledIntent({
     db, accountId: base.accountId, unresolvedIntents, storedPosition, brokerPositions, nowMs: base.nowMs
   });
@@ -119,7 +119,7 @@ test("repairs only a submitted intent whose exact client order ID is already sto
 
 test("does not infer an uncertain fill from a matching symbol and volume alone", async () => {
   const db = { prepare() { throw new Error("A mismatch must not write recovery state."); } };
-  const { resolvePersistedCTraderFilledIntent } = await import("../src/cloudflare/ctrader-execution-reconciliation.js");
+  const { resolvePersistedCTraderFilledIntent } = await import("../src/cloudflare/ctrader-order-intent-recovery.js");
   const result = await resolvePersistedCTraderFilledIntent({
     db,
     accountId: base.accountId,
