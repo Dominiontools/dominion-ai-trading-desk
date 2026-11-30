@@ -53,3 +53,10 @@ test("sets credentialed CORS only for same-origin and Capacitor localhost", () =
   assert.equal(denied.get("access-control-allow-origin"), null);
   assert.match(clearAdminSessionCookie(), /Max-Age=0/);
 });
+
+test("rejects sessions issued too far in the future and passwords beyond the input cap", async () => {
+  const futureCookie = (await createAdminSessionCookie(secret, Math.floor(Date.now() / 1000) + 60)).split(";")[0];
+  const request = new Request("https://desk.example.com/api/admin/session", { headers: { cookie: futureCookie } });
+  assert.equal((await verifyAdminSession(request, secret)).error, "ADMIN_SESSION_EXPIRED");
+  assert.equal(await verifyAdminPassword("x".repeat(257), "x".repeat(257)), false);
+});
