@@ -4,7 +4,6 @@ import { createAdminSessionCookie } from "../src/cloudflare/dominion-admin-auth.
 import { handleCTraderOAuthCallback } from "../src/cloudflare/ctrader-oauth-callback.js";
 
 const secret = "test-session-secret-for-ctrader-oauth-that-is-long";
-const now = 1_800_000_000;
 
 test("rejects cTrader OAuth callback when Dominion administrator is not signed in", async () => {
   const request = new Request("https://desk.example/api/ctrader/oauth/callback?code=sample&state=" + "s".repeat(48));
@@ -14,7 +13,7 @@ test("rejects cTrader OAuth callback when Dominion administrator is not signed i
 });
 
 test("does not reveal cTrader storage setup until admin session is valid", async () => {
-  const cookie = (await createAdminSessionCookie(secret, now)).split(";")[0];
+  const cookie = (await createAdminSessionCookie(secret)).split(";")[0];
   const request = new Request("https://desk.example/api/ctrader/oauth/callback?code=sample&state=" + "s".repeat(48), {
     headers: { cookie }
   });
