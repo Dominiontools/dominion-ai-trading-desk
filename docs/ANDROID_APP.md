@@ -12,7 +12,7 @@ The web dashboard is packaged as an Android application with Capacitor. The same
 
 1. Install Node.js 20 or newer and Java 17.
 2. Run `npm install`.
-3. Run `npm run build`.
+3. Run `npm run build:legacy` to generate the Capacitor `dist/` bundle.
 4. Run `npx cap add android` once to generate the Android project.
 5. Run `npm run android:sync`.
 6. Open Android Studio with `npm run android:open`, or build a debug APK from the Android project.

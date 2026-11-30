@@ -38,8 +38,8 @@ jobs:
       - name: Install dependencies
         run: npm install
 
-      - name: Build web dashboard
-        run: npm run build
+      - name: Build legacy Android web dashboard
+        run: npm run build:legacy
 
       - name: Generate Android project
         run: npx cap add android
