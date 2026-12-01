@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import { Capacitor, registerPlugin } from "@capacitor/core";
 import { Activity, ArrowDownRight, ArrowUpRight, Bot, CircleDollarSign, Gauge, LockKeyhole, Radar, Settings, ShieldCheck, Wallet, Waves } from "lucide-react";
 import CTraderEngineControls from "./CTraderEngineControls";
+import CTraderConnection from "./CTraderConnection";
+import { cloudApiUrl } from "./cloud-api";
 interface TradingEngineBridge {
   start(): Promise<{ accepted: boolean }>;
   stop(): Promise<{ stopped: boolean }>;
@@ -49,7 +51,7 @@ export default function App() {
   const filtered = useMemo(() => market === "All markets" ? watch : watch.filter(x => x.group === market), [market]);
   const jumpTo = (id: string) => { setActiveView("overview"); window.setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" }), 80); };
 
-  return <main className="shell">
+  return <><main className="shell">
     <aside className="sidebar">
       <div className="brand"><div className="brand-mark">D</div><div><b>DOMINION</b><span>AI TRADING DESK</span></div></div>
       <div className="side-label">WORKSPACE</div>
@@ -111,7 +113,7 @@ export default function App() {
       <div className="agent-grid">{agents.map(([name, role, status, Icon], i) => <div className="agent-card" key={name}><div className="agent-top"><div className="agent-icon"><Icon size={18}/></div><span className="agent-state">COMPONENT</span></div><b>{name}</b><small>{role}</small><p>{status}</p></div>)}</div>
       <footer>DOMINION AI TRADING DESK <span>FOUNDATION BUILD · DEMO ONLY · v0.1.0</span></footer>
     </section>}
-  </main>;
+  </main><CTraderConnection /></>;
 }
 
 function Metric({ icon, label, value, note, positive = false }: { icon: ReactNode; label: string; value: string; note: string; positive?: boolean }) {
@@ -127,7 +129,9 @@ function CryptoMonitorPanel({ settingsOnly = false }: { settingsOnly?: boolean }
   const [lastUpdated, setLastUpdated] = useState("");
   const [testnetApiKey, setTestnetApiKey] = useState("");
   const [testnetApiSecret, setTestnetApiSecret] = useState("");
-  const [phoneBridgeEndpoint, setPhoneBridgeEndpoint] = useState("");
+  const [phoneBridgeEndpoint, setPhoneBridgeEndpoint] = useState(() => {
+    try { return cloudApiUrl("/api/crypto/phone/status"); } catch { return ""; }
+  });
   const [phoneBridgeSecret, setPhoneBridgeSecret] = useState("");
   const [phoneBridgeConfigured, setPhoneBridgeConfigured] = useState(false);
   const [secureStorageLoading, setSecureStorageLoading] = useState(true);
@@ -177,7 +181,7 @@ function CryptoMonitorPanel({ settingsOnly = false }: { settingsOnly?: boolean }
       }
       if (bridgeResult.status === "fulfilled") {
         const bridge = bridgeResult.value;
-        setPhoneBridgeEndpoint(bridge.endpoint || "");
+        setPhoneBridgeEndpoint(current => bridge.endpoint || current);
         setPhoneBridgeConfigured(bridge.configured);
         setPhoneBridgeMessage(bridge.configured ? "Saved securely on this phone. The secret stays in Android Keystore; you do not need to enter it again." : "Phone-to-cloud status bridge is not configured.");
       } else {

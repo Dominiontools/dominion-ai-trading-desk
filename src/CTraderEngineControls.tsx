@@ -148,7 +148,7 @@ export default function CTraderEngineControls() {
     </div>
     <div className="crypto-summary">
       <div><small>TRADING PERMISSION</small><b>{authorized ? "Verified · Demo" : "Not authorized"}</b></div>
-      <div><small>ENGINE STATUS</small><b>{status?.status || (loading ? "Checking…" : "Not deployed")}</b></div>
+      <div><small>ENGINE STATUS</small><b>{status?.status || (loading ? "Checking…" : "Status unavailable")}</b></div>
       <div><small>FOREX / GOLD PROFILE</small><b>{profile}</b></div>
       <div><small>CONFLUENCE SCORE</small><b>{scoreThreshold} / 15</b></div>
       <div><small>WATCHLIST</small><b>{symbolsInput || "Not configured"}</b></div>

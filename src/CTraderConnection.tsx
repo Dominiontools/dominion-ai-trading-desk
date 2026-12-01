@@ -9,6 +9,8 @@ import { cloudApiUrl, cloudBackendConfigured } from "./cloud-api";
 
 type ConnectionStatus = {
   connected: boolean;
+  status?: string;
+  reason?: string;
   broker?: string;
   environment?: string | null;
   access?: "view-only" | "trading" | "none" | null;
@@ -76,16 +78,23 @@ export default function CTraderConnection() {
   const launchAuthorization = async (mode: "view-only" | "trading") => {
     setLaunchError("");
     if (!cloudBackendConfigured()) {
-      setLaunchError("Cloud backend is not configured yet. Authorization is unavailable until the HTTPS Worker address is added to the app build.");
+      setLaunchError("The app build is missing its HTTPS Worker address. Install the latest Dominion APK build.");
       return;
     }
-    const path = mode === "trading" ? TRADING_CONNECT_PATH : CONNECT_PATH;
+    // OAuth start requires a Dominion administrator session. Route the app
+    // through the protected operator page first; after sign-in, its controls
+    // launch the selected Spotware authorization flow.
+    const onOperatorPage = typeof window !== "undefined" &&
+      window.location.pathname.startsWith("/operator/ctrader");
+    const path = onOperatorPage
+      ? (mode === "trading" ? TRADING_CONNECT_PATH : CONNECT_PATH)
+      : "/operator/ctrader";
     const url = cloudApiUrl(path);
     try {
       if (Capacitor.isNativePlatform()) await Browser.open({ url, presentationStyle: "popover" });
       else window.location.assign(url);
     } catch {
-      setLaunchError("Could not open cTrader authorization. Check the backend URL and try again.");
+      setLaunchError("Could not open the secure cTrader controls. Check the Worker connection and try again.");
     }
   };
 
@@ -96,7 +105,7 @@ export default function CTraderConnection() {
   const accountCount = status?.demoAccountCount ?? 0;
   const label = connected
     ? `CTRADER DEMO · ${tradingConnected ? "TRADING ACCESS" : "VIEW ONLY"} · ${accountCount} ACCOUNT${accountCount === 1 ? "" : "S"}`
-    : checking ? "CHECKING CTRADER" : !cloudBackendConfigured() ? "CLOUD BACKEND NOT CONFIGURED" : "CTRADER NOT CONNECTED";
+    : checking ? "CHECKING CLOUD BACKEND" : !cloudBackendConfigured() ? "CLOUD BACKEND NOT CONFIGURED" : status ? "BACKEND ONLINE · CTRADER NOT AUTHORIZED" : "BACKEND STATUS UNAVAILABLE";
 
   return createPortal(
     <div className={`ctrader-connection ${connected ? "is-connected" : "is-pending"}`} role="status" aria-live="polite">
