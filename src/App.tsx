@@ -47,16 +47,17 @@ export default function App() {
   const [activeView, setActiveView] = useState<"overview" | "settings">("overview");
   const [market, setMarket] = useState<Market>("All markets");
   const filtered = useMemo(() => market === "All markets" ? watch : watch.filter(x => x.group === market), [market]);
+  const jumpTo = (id: string) => { setActiveView("overview"); window.setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" }), 80); };
 
   return <main className="shell">
     <aside className="sidebar">
       <div className="brand"><div className="brand-mark">D</div><div><b>DOMINION</b><span>AI TRADING DESK</span></div></div>
       <div className="side-label">WORKSPACE</div>
       <button type="button" className={"nav " + (activeView === "overview" ? "active" : "")} onClick={() => setActiveView("overview")}><Gauge size={17}/> Overview</button>
-      <button type="button" className="nav" disabled><Radar size={17}/> Market scanner</button>
-      <button type="button" className="nav" disabled><Bot size={17}/> Agent control</button>
-      <button type="button" className="nav" disabled><Wallet size={17}/> Positions</button>
-      <button type="button" className="nav" disabled><Activity size={17}/> Activity log</button>
+      <button type="button" className="nav" onClick={() => jumpTo("crypto-monitor")}><Radar size={17}/> Market scanner</button>
+      <button type="button" className="nav" onClick={() => jumpTo("agent-control")}><Bot size={17}/> Agent control</button>
+      <button type="button" className="nav" onClick={() => jumpTo("positions")}><Wallet size={17}/> Positions</button>
+      <button type="button" className="nav" onClick={() => jumpTo("activity-log")}><Activity size={17}/> Activity log</button>
       <div className="side-label settings-nav-label">CONFIGURATION</div>
       <button type="button" className={"nav " + (activeView === "settings" ? "active" : "")} onClick={() => setActiveView("settings")}><Settings size={17}/> Settings</button>
       <div className="side-bottom"><div className="connection-dot"/> Local dashboard<br/><small>Broker connection not configured</small></div>
@@ -104,9 +105,9 @@ export default function App() {
         <div className="panel-foot">No fabricated prices. Forex and gold will show live data after cTrader is connected; crypto snapshots appear in the paper monitor below.</div>
       </div>
 
-      <CryptoMonitorPanel />
+      <div id="crypto-monitor"><CryptoMonitorPanel /></div>
 
-      <div className="section-head agent-heading"><div><div className="eyebrow">AUTONOMOUS WORKFORCE</div><h2>Eight-agent components</h2></div><span className="muted">Actual readiness is reported in the runtime panel above</span></div>
+      <div id="agent-control" className="section-head agent-heading"><div><div className="eyebrow">AUTONOMOUS WORKFORCE</div><h2>Eight-agent components</h2></div><span className="muted">Actual readiness is reported in the runtime panel above</span></div>
       <div className="agent-grid">{agents.map(([name, role, status, Icon], i) => <div className="agent-card" key={name}><div className="agent-top"><div className="agent-icon"><Icon size={18}/></div><span className="agent-state">COMPONENT</span></div><b>{name}</b><small>{role}</small><p>{status}</p></div>)}</div>
       <footer>DOMINION AI TRADING DESK <span>FOUNDATION BUILD · DEMO ONLY · v0.1.0</span></footer>
     </section>}
@@ -559,7 +560,7 @@ function CryptoMonitorPanel({ settingsOnly = false }: { settingsOnly?: boolean }
       </div>
       <div className="panel-foot">Read-only Testnet account and recovery check; it does not enable orders. Seeded non-USDT Testnet inventory is not treated as an open trade. Reconciled bot positions and account-wide active orders occupy the one-position limit. Risk capital is capped at 20 USDT. Unknown account, recovery or daily-loss state blocks execution.</div>
     </div>
-    <div className="agent-runtime-list">
+    <div id="positions" className="agent-runtime-list">
       <div className="decision-list-head"><b>BINANCE TESTNET · POSITION MONITOR</b><span>{String(binanceMonitor?.status || "WAITING")}</span></div>
       <div className="crypto-summary">
         <div><small>RECONCILIATION</small><b>{binanceMonitor?.halted === true ? "HALTED · REVIEW REQUIRED" : String(binanceMonitor?.status || "NOT RUN").replaceAll("_", " ")}</b></div>
@@ -630,7 +631,7 @@ function CryptoMonitorPanel({ settingsOnly = false }: { settingsOnly?: boolean }
             <small>{item.net_edge_bps === undefined ? "" : "Net " + Number(item.net_edge_bps).toFixed(1) + " bps"}</small>
           </div>)}
     </div>
-    <div className="decision-list">
+    <div id="activity-log" className="decision-list">
       <div className="decision-list-head"><b>LIVE TOP-OF-BOOK QUOTES</b><span>{latestQuotes.length} venues</span></div>
       {latestQuotes.length === 0 ? <div className="decision-empty"><Activity size={18}/><div><b>No live quote snapshot yet</b><span>Start the local paper service to fetch current Binance, Bitget and HTX prices.</span></div></div> :
         latestQuotes.map((quote, index) => <div className="decision-row" key={String(quote.exchange || index)}><div><b>{String(quote.symbol || "Symbol")} · {String(quote.exchange || "Exchange")}</b><small>Bid size {String(quote.bid_size ?? "—")} · Ask size {String(quote.ask_size ?? "—")}</small></div><span>Bid {String(quote.bid ?? "—")}</span><span>Ask {String(quote.ask ?? "—")}</span></div>)}
