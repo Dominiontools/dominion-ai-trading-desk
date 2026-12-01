@@ -91,8 +91,18 @@ export default function CTraderConnection() {
       : "/operator/ctrader";
     const url = cloudApiUrl(path);
     try {
-      if (Capacitor.isNativePlatform()) await Browser.open({ url, presentationStyle: "popover" });
-      else window.location.assign(url);
+      if (Capacitor.isNativePlatform()) {
+        try {
+          // Capacitor Browser normally opens a Chrome Custom Tab on Android.
+          // Fall back to the WebView if the native browser plugin cannot launch,
+          // so tapping Connect never silently becomes a no-op.
+          await Browser.open({ url });
+          return;
+        } catch {
+          // Continue to the in-app navigation fallback below.
+        }
+      }
+      window.location.assign(url);
     } catch {
       setLaunchError("Could not open the secure cTrader controls. Check the Worker connection and try again.");
     }
