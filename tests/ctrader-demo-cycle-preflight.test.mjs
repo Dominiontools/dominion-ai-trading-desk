@@ -220,3 +220,64 @@ test("broker connection failure closes the session and releases the execution lo
   assert.equal(result.reason, "DEMO_CYCLE_PREFLIGHT_FAILED");
   assert.deepEqual(cleanup, ["session-close", "lock-release"]);
 });
+
+
+test("persisted exact-ID fill intent is repaired before broker-D1 mismatch gate", async () => {
+  const calls = [];
+  let intentReads = 0;
+  const storedPosition = {
+    positionId: "99",
+    position: {
+      brokerConfirmed: true,
+      clientOrderId: "dominion_order_123",
+      symbolId: 7,
+      side: "BUY",
+      volume: 100,
+      stopLoss: 1.05,
+      takeProfit: 1.15,
+      entryPrice: 1.1
+    }
+  };
+  const { resultPromise } = setup({
+    brokerState: {
+      positions: [{
+        positionId: "99",
+        tradeData: { symbolId: 7, tradeSide: 1, volume: 100 },
+        stopLoss: 1.05,
+        takeProfit: 1.15,
+        price: 1.1
+      }],
+      orders: []
+    },
+    services: {
+      async readPosition() { return storedPosition; },
+      async readIntents() {
+        intentReads += 1;
+        return intentReads === 1
+          ? [{ clientOrderId: "dominion_order_123", state: "SUBMITTED" }]
+          : [];
+      },
+      assertNoUnresolved(intents) {
+        calls.push("assert-intents");
+        return { safe: intents.length === 0 };
+      },
+      async resolvePersistedFilledIntent(args) {
+        calls.push("recover-exact-id");
+        assert.equal(args.storedPosition.positionId, "99");
+        assert.equal(args.brokerPositions[0].positionId, "99");
+        return {
+          safe: true, resolved: 1,
+          clientOrderId: "dominion_order_123", positionId: "99"
+        };
+      },
+      reconcilePosition() {
+        calls.push("reconcile-position");
+        return { safe: true, state: "POSITION_RECONCILED" };
+      }
+    }
+  });
+  const result = await resultPromise;
+  assert.equal(result.safe, true);
+  assert.ok(calls.indexOf("recover-exact-id") < calls.indexOf("reconcile-position"));
+  assert.ok(calls.includes("reconcile-position"));
+});
