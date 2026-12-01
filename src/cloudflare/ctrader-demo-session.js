@@ -256,7 +256,7 @@ export class CTraderDemoSession {
   }
 
   async orderDetails(orderId) {
-    if (!/^\\d{1,30}$/.test(String(orderId))) {
+    if (!/^\d{1,30}$/.test(String(orderId))) {
       throw new Error("CTRADER_ORDER_ID_INVALID");
     }
     const result = await this.request(2181, 2182, {
