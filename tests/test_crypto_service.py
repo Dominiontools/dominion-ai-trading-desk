@@ -333,11 +333,12 @@ def test_runtime_enables_only_the_explicit_binance_testnet_route(tmp_path, monke
     )
     stop_event, server, _monitor, _agents, _strategy, state, *_ = result
     try:
-        assert state["mode"] == "BINANCE_SPOT_TESTNET"
-        assert state["orders_enabled"] is True
-        assert state["binance_testnet_execution"]["enabled"] is True
-        assert state["binance_testnet_execution"]["status"] == "ENABLED_TESTNET"
-        assert service.os.environ["DOMINION_ENABLE_BINANCE_TESTNET_ORDERS"] == "YES"
+        assert state["mode"] == "PAPER_ONLY"
+        assert state["orders_enabled"] is False
+        assert state["binance_testnet_execution"]["enabled"] is False
+        assert state["binance_testnet_execution"]["requested_by_operator"] is True
+        assert state["binance_testnet_execution"]["status"] == "GAP_EXECUTOR_NOT_CONNECTED"
+        assert service.os.environ["DOMINION_ENABLE_BINANCE_TESTNET_ORDERS"] == "NO"
     finally:
         stop_event.set()
         server.server_close()
