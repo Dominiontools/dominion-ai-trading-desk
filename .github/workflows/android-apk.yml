@@ -10,7 +10,7 @@ on:
         type: string
   push:
     branches: ["cloudflare-backend-migration"]
-    paths: [".github/workflows/android-apk.yml"]
+    paths: [".github/workflows/android-apk.yml", "src/App.tsx", "src/cloud-api.ts", "src/CTraderConnection.tsx", "src/CTraderEngineControls.tsx"]
 
 permissions:
   contents: read
