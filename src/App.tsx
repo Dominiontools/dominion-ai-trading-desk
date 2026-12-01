@@ -253,7 +253,9 @@ function CryptoMonitorPanel({ settingsOnly = false }: { settingsOnly?: boolean }
     try {
       const result = await TradingEngine.getBinanceTestnetAccount();
       setTestnetAccount(result);
-      setCredentialMessage(result.connected ? "Connected to Binance Spot Testnet (read-only account check)." : "Testnet account check failed. Verify credentials and network.");
+      setCredentialMessage(result.connected
+        ? "Connected to Binance Spot Testnet (read-only account check)."
+        : `Testnet account check failed: ${result.error || "UNKNOWN_ERROR"}${result.exchange_code ? ` (exchange code ${result.exchange_code})` : ""}. Check the Testnet key, permissions and network.`);
     } catch {
       setTestnetAccount({ connected: false, error: "ACCOUNT_CHECK_FAILED" });
       setCredentialMessage("Could not check the Testnet account.");
