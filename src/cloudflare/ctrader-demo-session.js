@@ -71,10 +71,11 @@ export class CTraderDemoSession {
     const payload = message.payload ?? {};
     const payloadType = Number(message.payloadType ?? 0);
     const clientMsgId = typeof message.clientMsgId === "string" ? message.clientMsgId : "";
-    const entry = clientMsgId ? this.pending.get(clientMsgId) :
-      [...this.pending.entries()].find(([, item]) => item.expectedPayloadType === payloadType);
-    const pendingId = Array.isArray(entry) ? entry[0] : clientMsgId;
-    const pending = Array.isArray(entry) ? entry[1] : entry;
+    // Never correlate a broker response to a request by payload type alone.
+    // Unsolicited events can share response types; without the exact message ID,
+    // leave the request pending until its timeout rather than resolving the wrong call.
+    const pendingId = clientMsgId;
+    const pending = clientMsgId ? this.pending.get(clientMsgId) : undefined;
 
     if (payloadType === 2142 || payloadType === 2132) {
       const error = new Error(String(payload.description ?? payload.errorCode ??
