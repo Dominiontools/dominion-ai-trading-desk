@@ -267,12 +267,14 @@ def _runtime_config(
         score_threshold=score_threshold,
         max_notional_fraction=0.40,
     )
-    testnet_execution_enabled = bool(
+    # The current Binance Testnet router consumes MTF candle-confluence signals.
+    # That is NOT the requested cross-exchange gap strategy. Keep all new Testnet
+    # entries disabled until a separately validated gap-based executor is wired.
+    testnet_execution_requested = bool(
         binance_testnet_orders_enabled and binance_api_key and binance_api_secret
     )
-    os.environ["DOMINION_ENABLE_BINANCE_TESTNET_ORDERS"] = (
-        "YES" if testnet_execution_enabled else "NO"
-    )
+    testnet_execution_enabled = False
+    os.environ["DOMINION_ENABLE_BINANCE_TESTNET_ORDERS"] = "NO"
     testnet_router = None
     testnet_risk_context = None
     testnet_lifecycle = None
@@ -307,9 +309,10 @@ def _runtime_config(
         },
         "binance_testnet_execution": {
             "enabled": testnet_execution_enabled,
-            "status": "ENABLED_TESTNET" if testnet_execution_enabled
+            "status": "GAP_EXECUTOR_NOT_CONNECTED" if testnet_execution_requested
                       else "DISABLED_OR_CREDENTIALS_MISSING",
-            "orders_enabled": testnet_execution_enabled,
+            "requested_by_operator": testnet_execution_requested,
+            "orders_enabled": False,
             "halted": False,
             "environment": "BINANCE_SPOT_TESTNET",
         },
@@ -342,7 +345,7 @@ def _runtime_config(
         "last_error": None,
         "candidate_queue": [],
         "agent_coordination": {"status": "WAITING_FOR_FEEDS", "mode": "PAPER_ONLY", "orders_enabled": False},
-        "strategy_engine": {"status": "STARTING", "strategy": "MTF_CONFLUENCE", "profile": strategy_profile, "score_threshold": score_threshold, "detail": "Waiting for completed execution/context candles and a fresh Binance quote."},
+        "strategy_engine": {"status": "STARTING", "strategy": "MTF_CONFLUENCE", "profile": strategy_profile, "score_threshold": score_threshold, "detail": "Directional MTF signals are paper-only. Binance Testnet entries are blocked until the requested cross-exchange gap executor is implemented and verified."},
         "agents": {
             "SCANNER": {"status": "RUNNING", "detail": "Public crypto price-gap scanner runs with the phone monitor."},
             "RISK": {"status": "PAPER_READY", "detail": "Paper execution gate enforces 0.5% maximum risk per trade, 2% daily loss stop, one open position, quote age, spread and slippage limits."},
