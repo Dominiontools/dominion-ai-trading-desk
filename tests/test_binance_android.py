@@ -210,3 +210,36 @@ def test_native_emergency_close_rechecks_exchange_state_before_any_close(monkeyp
     assert result["orders_enabled"] is False
     assert calls == {"reconcile": 1, "ticker": 0}
 
+
+
+def test_account_summary_reports_safe_http_auth_diagnostic(monkeypatch):
+    from urllib.error import HTTPError
+
+    class RejectedClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def account(self):
+            raise HTTPError("https://redacted.invalid", 401, "unauthorized", {}, None)
+
+    monkeypatch.setattr(binance_android, "BinanceSpotTestnetClient", RejectedClient)
+    result = json.loads(binance_android.account_summary("test-key", "test-secret"))
+    assert result["error"] == "BINANCE_AUTH_OR_SIGNATURE_REJECTED"
+    assert result["exchange_code"] == 401
+    assert "redacted" not in json.dumps(result)
+    assert "test-secret" not in json.dumps(result)
+
+
+def test_account_summary_reports_safe_network_timeout(monkeypatch):
+    class TimeoutClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def account(self):
+            raise TimeoutError("private request details")
+
+    monkeypatch.setattr(binance_android, "BinanceSpotTestnetClient", TimeoutClient)
+    result = json.loads(binance_android.account_summary("test-key", "test-secret"))
+    assert result["error"] == "NETWORK_TIMEOUT"
+    assert result["exchange_code"] is None
+    assert "private request details" not in json.dumps(result)
