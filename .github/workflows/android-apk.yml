@@ -1,13 +1,16 @@
 name: Build Android APK
 
 on:
-  # Manual-only: dispatch only after the final Worker URL is deployed and verified.
+  # Manual release build, plus one final build when this workflow file is updated.
   workflow_dispatch:
     inputs:
       cloud_backend_url:
         description: "Final HTTPS Dominion Worker base URL (no path, query, or trailing slash)"
         required: true
         type: string
+  push:
+    branches: ["cloudflare-backend-migration"]
+    paths: [".github/workflows/android-apk.yml"]
 
 permissions:
   contents: read
@@ -16,7 +19,7 @@ jobs:
   android-debug-apk:
     runs-on: ubuntu-latest
     env:
-      NEXT_PUBLIC_CLOUD_BACKEND_URL: ${{ inputs.cloud_backend_url }}
+      NEXT_PUBLIC_CLOUD_BACKEND_URL: ${{ inputs.cloud_backend_url || 'https://dominion-ai-trading-desk-api.ojuoluwamathew2022.workers.dev' }}
     steps:
       - name: Check out source
         uses: actions/checkout@v4
