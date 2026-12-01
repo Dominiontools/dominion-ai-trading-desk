@@ -1,8 +1,8 @@
 import { Capacitor } from "@capacitor/core";
 
-const configuredBase = typeof process !== "undefined"
+const configuredBase = (typeof process !== "undefined"
   ? process.env.NEXT_PUBLIC_CLOUD_BACKEND_URL || ""
-  : "";
+  : "") || "https://dominion-ai-trading-desk-api.ojuoluwamathew2022.workers.dev";
 
 function validHttpsBase(): boolean {
   if (!configuredBase.trim()) return false;
