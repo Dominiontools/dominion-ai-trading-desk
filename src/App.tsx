@@ -622,7 +622,7 @@ function CryptoMonitorPanel({ settingsOnly = false }: { settingsOnly?: boolean }
         <div><small>OPEN POSITION</small><b>{paperPosition ? String(paperPosition.symbol) + " " + String(paperPosition.side) : "None"}</b></div>
         <div><small>STRATEGY</small><b>{String(strategyEngine?.status || "Waiting")} · {String(strategyEngine?.score ?? "—")}/{String(strategyEngine?.score_threshold ?? 6)}</b></div>
       </div>
-      <div className="panel-foot">Directional strategy: multi-timeframe confluence using EMA50/200 and EMA20/50, MACD, RSI, BOS/CHoCH, liquidity sweeps, order blocks, FVG and Fibonacci zones. Current crypto execution is paper-only; cross-exchange price gaps are not treated as directional entry signals.</div>
+      <div className="panel-foot">Active crypto strategy: cross-exchange price-gap scanning across up to 52 liquid USDT markets using Binance, Bitget and HTX public quotes. Candidates are checked for fresh independent quotes and fee-adjusted edge, then recorded for paper review. Binance Testnet order entry remains unavailable until a dedicated gap-based executor and its safety tests are complete. The old directional multi-timeframe candle strategy is not active.</div>
       <div className="decision-list-head"><b>RECENT PAPER EVENTS</b><span>{paperTrades.length} records</span></div>
       {paperTrades.length === 0 ? <div className="decision-empty"><div><b>No paper trades yet</b><span>Entries and exits will be recorded here after a validated multi-timeframe confluence signal.</span></div></div> :
         paperTrades.map((trade, index) => <div className="decision-row" key={String(trade.timestamp || index)}>
