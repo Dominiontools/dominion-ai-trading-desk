@@ -107,24 +107,9 @@ export async function reconcileCTraderDemoCycle({
       api.readIntents(db, token.accountId)
     ]);
     let unresolvedIntents = loadedIntents;
-    const positionState = api.reconcilePosition({
-      brokerPositions: brokerState.positions,
-      storedPosition
-    });
-    if (!positionState.safe) {
-      await api.appendEvent(db, {
-        accountId: token.accountId,
-        eventType: "BROKER_D1_MISMATCH",
-        event: { reason: positionState.reason, mismatches: positionState.mismatches ?? [] },
-        nowMs
-      });
-      return {
-        safe: false, status: "BLOCKED",
-        reason: positionState.reason,
-        brokerPositionCount: brokerState.positions.length
-      };
-    }
-
+    // Repair the narrow crash window before comparing broker and D1 position
+    // snapshots. A previously saved, exact-clientOrderId broker-confirmed
+    // position is the only evidence this recovery helper may use.
     let intentState = api.assertNoUnresolved(unresolvedIntents);
     if (!intentState.safe) {
       const recovered = await api.resolvePersistedFilledIntent({
@@ -145,6 +130,26 @@ export async function reconcileCTraderDemoCycle({
         unresolvedIntents = await api.readIntents(db, token.accountId);
         intentState = api.assertNoUnresolved(unresolvedIntents);
       }
+    }
+
+    // Only after the exact-ID recovery attempt do we enforce the normal
+    // broker-versus-D1 position consistency gate.
+    const positionState = api.reconcilePosition({
+      brokerPositions: brokerState.positions,
+      storedPosition
+    });
+    if (!positionState.safe) {
+      await api.appendEvent(db, {
+        accountId: token.accountId,
+        eventType: "BROKER_D1_MISMATCH",
+        event: { reason: positionState.reason, mismatches: positionState.mismatches ?? [] },
+        nowMs
+      });
+      return {
+        safe: false, status: "BLOCKED",
+        reason: positionState.reason,
+        brokerPositionCount: brokerState.positions.length
+      };
     }
     if (!intentState.safe) {
       await api.appendEvent(db, {
