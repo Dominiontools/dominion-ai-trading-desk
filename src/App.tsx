@@ -524,9 +524,9 @@ function CryptoMonitorPanel({ settingsOnly = false }: { settingsOnly?: boolean }
       <small className="engine-control-state">{isNativeApp ? (secureStorageLoading ? "Restoring saved Binance key status from Android Keystore…" : credentialMessage) : "Install the Android app to use device-secure credential storage."}</small>
       <div className="decision-list">
         <div className="decision-list-head"><b>BINANCE TESTNET AUTOMATION</b><span>{testnetAutomationEnabled ? "ENABLED" : "OFF BY DEFAULT"}</span></div>
-        <div className="panel-foot">This switch controls simulated Binance Spot Testnet BUY orders only. When enabled, valid strategy signals may place orders with exchange-hosted stop-loss and take-profit protection after all account, fee, position and daily-risk checks. It never enables live trading.</div>
+        <div className="panel-foot">Binance Spot Testnet order entry is currently unavailable: the existing order router uses a directional 15m/4h-style candle strategy, not your requested 52-market Binance/Bitget/HTX price-gap strategy. The scanner remains paper-only. Enabling this switch cannot send orders until the correct gap-based executor is implemented and verified.</div>
         <div className="engine-control-actions">
-          <button className="engine-start" onClick={() => void setTestnetAutomation(true)} disabled={!isNativeApp || !credentialSaved || testnetAutomationBusy || testnetAutomationEnabled}>{testnetAutomationBusy ? "Applying…" : "Enable Testnet automation"}</button>
+          <button className="engine-start" disabled title="The requested cross-exchange gap executor is not connected">Gap executor not connected</button>
           <button className="engine-stop" onClick={() => void setTestnetAutomation(false)} disabled={!isNativeApp || testnetAutomationBusy || !testnetAutomationEnabled}>Disable automation</button>
         </div>
         <small className="engine-control-state">{isNativeApp ? testnetAutomationMessage : "Available only in the Android app. Default is OFF."}</small>
