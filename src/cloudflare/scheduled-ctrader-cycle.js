@@ -8,16 +8,23 @@ export async function handleScheduledCTraderCycle(
   controller,
   env,
   ctx,
-  { runCycle = runCTraderDemoStrategyCycle, logger = console } = {}
+  { runCycle = runCTraderDemoStrategyCycle, logger = console, clock = Date.now } = {}
 ) {
   if (!env?.CTRADER_DB) {
     logger.warn("cTrader scheduled cycle skipped: D1 binding is unavailable.");
     return false;
   }
+  // scheduledTime is the cron's intended fire time, not the current wall clock.
+  // Broker heartbeat and token-expiry checks must use actual execution time.
+  const nowMs = clock();
+  if (!Number.isSafeInteger(nowMs) || nowMs <= 0) {
+    logger.warn("cTrader scheduled cycle skipped: wall-clock timestamp is invalid.");
+    return false;
+  }
   const execution = Promise.resolve().then(() => runCycle({
     db: env.CTRADER_DB,
     env,
-    nowMs: controller.scheduledTime
+    nowMs
   })).then((result) => {
     if (result?.safe !== true) {
       logger.warn("cTrader demo cycle blocked.", {
