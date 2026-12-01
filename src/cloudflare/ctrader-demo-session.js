@@ -256,12 +256,15 @@ export class CTraderDemoSession {
   }
 
   async orderDetails(orderId) {
-    if (!/^\d{1,30}$/.test(String(orderId))) {
+    const normalizedOrderId = String(orderId);
+    const numericOrderId = Number(normalizedOrderId);
+    if (!/^\d{1,16}$/.test(normalizedOrderId) ||
+        !Number.isSafeInteger(numericOrderId) || numericOrderId <= 0) {
       throw new Error("CTRADER_ORDER_ID_INVALID");
     }
     const result = await this.request(2181, 2182, {
-      ctidTraderAccountId: this.requireAccount(), orderId: Number(orderId)
-    }, (payload) => String(payload.order?.orderId ?? "") === String(orderId));
+      ctidTraderAccountId: this.requireAccount(), orderId: numericOrderId
+    }, (payload) => String(payload.order?.orderId ?? "") === normalizedOrderId);
     if (!result.order || !Array.isArray(result.deal)) {
       throw new Error("CTRADER_ORDER_DETAILS_INCOMPLETE");
     }
