@@ -161,6 +161,8 @@ test("historical order and order-detail methods reject invalid input before netw
     const socket = MockWebSocket.instances.at(-1);
     await assert.rejects(session.ordersHistory(10, 9), /CTRADER_ORDER_HISTORY_RANGE_INVALID/);
     await assert.rejects(session.orderDetails("invalid"), /CTRADER_ORDER_ID_INVALID/);
+    await assert.rejects(session.orderDetails("0"), /CTRADER_ORDER_ID_INVALID/);
+    await assert.rejects(session.orderDetails("9007199254740992"), /CTRADER_ORDER_ID_INVALID/);
     assert.equal(socket.sent.length, 0);
     await session.close();
   });
