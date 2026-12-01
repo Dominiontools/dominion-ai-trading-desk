@@ -533,3 +533,55 @@ def test_partial_fill_monitor_flags_emergency_review_without_submitting_or_clear
     assert state["agents"]["SNIPER"]["status"] == "PAUSED_REQUIRES_REVIEW"
     assert state["agents"]["EXIT"]["status"] == "EMERGENCY_CLOSE_REQUIRES_OPERATOR_APPROVAL"
     assert "will not submit or cancel orders" in state["agents"]["EXIT"]["detail"]
+
+
+def test_cross_exchange_readiness_requires_binance_bitget_and_htx_not_optional_okx():
+    scanner = {
+        "status": "PARTIAL_FEED_NO_QUALIFYING_OPPORTUNITY",
+        "symbols_scanned": 52,
+        "fresh_quote_count": 156,
+        "symbols_with_two_venues": 52,
+        "fresh_exchanges": ["Binance", "Bitget", "HTX"],
+        "venue_errors": {"OKX": "TimeoutError"},
+        "reason": "No fresh, depth-backed price gap cleared verified fees.",
+    }
+    assert service._cross_exchange_scan_verified(scanner) is True
+
+
+def test_cross_exchange_readiness_accepts_partial_htx_fee_coverage_for_quote_visibility():
+    scanner = {
+        "status": "PARTIAL_FEE_COVERAGE_NO_QUALIFYING_OPPORTUNITY",
+        "symbols_scanned": 52,
+        "fresh_quote_count": 150,
+        "symbols_with_two_venues": 48,
+        "fresh_exchanges": ["Binance", "Bitget", "HTX"],
+        "venue_errors": {},
+        "reason": "No fee-verified venue pair cleared the net-edge threshold; unconfigured venues were excluded.",
+    }
+    assert service._cross_exchange_scan_verified(scanner) is True
+
+
+def test_cross_exchange_readiness_rejects_missing_required_htx_quotes():
+    scanner = {
+        "status": "PARTIAL_FEED_NO_QUALIFYING_OPPORTUNITY",
+        "symbols_scanned": 52,
+        "fresh_quote_count": 100,
+        "symbols_with_two_venues": 52,
+        "fresh_exchanges": ["Binance", "Bitget"],
+        "venue_errors": {"HTX": "TimeoutError"},
+        "reason": "No fresh price gap.",
+    }
+    assert service._cross_exchange_scan_verified(scanner) is False
+
+
+def test_cross_exchange_readiness_rejects_optional_okx_only_coverage():
+    scanner = {
+        "status": "NO_QUALIFYING_OPPORTUNITY",
+        "symbols_scanned": 52,
+        "fresh_quote_count": 156,
+        "symbols_with_two_venues": 52,
+        "fresh_exchanges": ["Binance", "Bitget", "OKX"],
+        "venue_errors": {},
+        "reason": "No fresh price gap.",
+    }
+    assert service._cross_exchange_scan_verified(scanner) is False
