@@ -29,7 +29,12 @@ export default function CTraderConnection() {
   const [launchError, setLaunchError] = useState("");
 
   useEffect(() => {
-    setTarget(document.querySelector<HTMLElement>(".top-actions"));
+    // Overview has .top-actions; the Settings screen does not. Mount the
+    // same cTrader connection and authorization controls in either header.
+    setTarget(
+      document.querySelector<HTMLElement>(".top-actions") ||
+      document.querySelector<HTMLElement>(".settings-page .topbar")
+    );
   }, []);
 
   useEffect(() => {
