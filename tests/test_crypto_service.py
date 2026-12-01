@@ -559,7 +559,9 @@ def test_cross_exchange_readiness_accepts_partial_htx_fee_coverage_for_quote_vis
         "venue_errors": {},
         "reason": "No fee-verified venue pair cleared the net-edge threshold; unconfigured venues were excluded.",
     }
-    assert service._cross_exchange_scan_verified(scanner) is True
+    # Forty-eight well-covered pairs are not enough to call the requested
+    # 52-market scan verified; the UI may still show partial coverage.
+    assert service._cross_exchange_scan_verified(scanner) is False
 
 
 def test_cross_exchange_readiness_rejects_missing_required_htx_quotes():
