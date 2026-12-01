@@ -501,10 +501,9 @@ function CryptoMonitorPanel({ settingsOnly = false }: { settingsOnly?: boolean }
         typeof item.symbol === "string" && typeof item.order_list_id === "string")
     : [];
   return <section className="crypto-monitor">
-    {!settingsOnly && <>
-    <div className="section-head"><div><div className="eyebrow">CRYPTO / CROSS-EXCHANGE</div><h2>Paper arbitrage monitor</h2></div><span className={"monitor-state " + connection}><i/> {connection === "connected" ? "LOCAL API CONNECTED" : connection === "checking" ? "CHECKING LOCAL API" : "LOCAL API OFFLINE"}</span></div>
+    {!settingsOnly && <div className="section-head"><div><div className="eyebrow">CRYPTO / CROSS-EXCHANGE</div><h2>Paper arbitrage monitor</h2></div><span className={"monitor-state " + connection}><i/> {connection === "connected" ? "LOCAL API CONNECTED" : connection === "checking" ? "CHECKING LOCAL API" : "LOCAL API OFFLINE"}</span></div>}
     <div className="engine-controls">
-      <div className="engine-controls-copy"><b>On-device paper engine</b><span>{isNativeApp ? "Runs inside this app as an Android foreground service." : "Install the Android app to control the on-device service."}</span></div>
+      <div className="engine-controls-copy"><b>On-device crypto engine</b><span>{isNativeApp ? "Runs inside this app as an Android foreground service. Start it here after configuring Binance Spot Testnet." : "Install the Android app to control the on-device service."}</span></div>
       <div className="engine-control-actions">
         <button className="engine-start" onClick={() => void startPhoneEngine()} disabled={!isNativeApp || engineControl === "starting" || engineControl === "running"}>Start phone engine</button>
         <button className="engine-stop" onClick={() => void stopPhoneEngine()} disabled={!isNativeApp || engineControl === "stopped" || engineControl === "web"}>Stop</button>
@@ -512,7 +511,6 @@ function CryptoMonitorPanel({ settingsOnly = false }: { settingsOnly?: boolean }
       <small className={"engine-control-state " + engineControl}>Phone service: {engineControl === "web" ? "Android app required" : engineControl}</small>
       {engineError && <small className="engine-control-state error" role="status">Engine diagnostic: {engineError}</small>}
     </div>
-    </>}
     {settingsOnly && <div className="agent-runtime-list credential-panel">
       <div className="decision-list-head"><b>BINANCE SPOT TESTNET CREDENTIALS</b><span>{secureStorageLoading ? "CHECKING SAVED KEY" : credentialSaved ? "ENCRYPTED ON DEVICE" : "NOT SAVED"}</span></div>
       <div className="panel-foot">Enter Testnet-only API credentials. They are encrypted by Android Keystore and are not sent to a server. Automated demo orders require Spot trading permission on the Testnet key; keep withdrawals disabled and never use production keys.</div>
