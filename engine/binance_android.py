@@ -6,9 +6,36 @@ module never persists them and never enables order routing.
 from __future__ import annotations
 
 import json
+import socket
 from decimal import Decimal, InvalidOperation
+from urllib.error import HTTPError, URLError
 
 from .binance_testnet import BinanceSpotTestnetClient
+
+
+def _safe_request_error(error: Exception) -> tuple[str, int | None]:
+    """Return actionable, non-sensitive diagnostics without exposing request data."""
+    if isinstance(error, HTTPError):
+        code = int(error.code)
+        if code in {401, 400}:
+            return "BINANCE_AUTH_OR_SIGNATURE_REJECTED", code
+        if code == 403:
+            return "BINANCE_ACCESS_DENIED", code
+        if code == 429:
+            return "BINANCE_RATE_LIMITED", code
+        return "BINANCE_HTTP_ERROR", code
+    if isinstance(error, (TimeoutError, socket.timeout)):
+        return "NETWORK_TIMEOUT", None
+    if isinstance(error, URLError):
+        reason = error.reason
+        if isinstance(reason, socket.gaierror):
+            return "NETWORK_DNS_FAILED", None
+        if isinstance(reason, (TimeoutError, socket.timeout)):
+            return "NETWORK_TIMEOUT", None
+        return "NETWORK_UNREACHABLE", None
+    if isinstance(error, (json.JSONDecodeError, UnicodeDecodeError)):
+        return "BINANCE_INVALID_RESPONSE", None
+    return "BINANCE_REQUEST_FAILED", None
 
 
 def account_summary(api_key: str, api_secret: str) -> str:
@@ -48,12 +75,12 @@ def account_summary(api_key: str, api_secret: str) -> str:
         }, separators=(",", ":"))
     except Exception as error:
         # Do not return request URLs, headers, signatures, or credential values.
-        code = getattr(error, "code", None)
+        safe_error, code = _safe_request_error(error)
         return json.dumps({
             "connected": False,
             "environment": "BINANCE_SPOT_TESTNET",
-            "error": "BINANCE_REQUEST_FAILED",
-            "exchange_code": int(code) if isinstance(code, int) else None,
+            "error": safe_error,
+            "exchange_code": code,
         }, separators=(",", ":"))
 
 
