@@ -345,7 +345,7 @@ def _runtime_config(
         "last_error": None,
         "candidate_queue": [],
         "agent_coordination": {"status": "WAITING_FOR_FEEDS", "mode": "PAPER_ONLY", "orders_enabled": False},
-        "strategy_engine": {"status": "STARTING", "strategy": "MTF_CONFLUENCE", "profile": strategy_profile, "score_threshold": score_threshold, "detail": "Directional MTF signals are paper-only. Binance Testnet entries are blocked until the requested cross-exchange gap executor is implemented and verified."},
+        "strategy_engine": {"status": "WAITING_FOR_CROSS_EXCHANGE_QUOTES", "strategy": "CROSS_EXCHANGE_GAP_SCAN", "profile": "52_MARKET_BINANCE_BITGET_HTX", "score_threshold": None, "detail": "The active crypto strategy compares fresh Binance, Bitget and HTX quotes across the 52-market universe. Directional candle-confluence trading is not the active crypto strategy; Binance Testnet entries remain blocked until a gap-based executor is implemented and verified."},
         "agents": {
             "SCANNER": {"status": "RUNNING", "detail": "Public crypto price-gap scanner runs with the phone monitor."},
             "RISK": {"status": "PAPER_READY", "detail": "Paper execution gate enforces 0.5% maximum risk per trade, 2% daily loss stop, one open position, quote age, spread and slippage limits."},
@@ -643,6 +643,22 @@ def _runtime_config(
                     "mode": "PAPER_ONLY",
                     "orders_enabled": False,
                 }
+                state["strategy_engine"] = {
+                    "status": "GAP_OPPORTUNITY_FOUND" if scan.get("opportunities") else (
+                        "SCANNING_NO_QUALIFYING_GAP" if scan.get("status") in {
+                            "NO_QUALIFYING_OPPORTUNITY", "PAPER_NO_QUALIFYING_OPPORTUNITY"
+                        } else "SCANNER_PARTIAL_OR_BLOCKED"
+                    ),
+                    "strategy": "CROSS_EXCHANGE_GAP_SCAN",
+                    "profile": "52_MARKET_BINANCE_BITGET_HTX",
+                    "score_threshold": None,
+                    "detail": (
+                        f"Cross-exchange gap scan checked {scan.get('symbols_requested', len(active_symbols))} markets; "
+                        f"{scan.get('symbols_with_two_venues', 0)} have at least two venue quotes. "
+                        "Paper opportunity only; no exchange order is routed."
+                    ),
+                    "last_cycle_at": scan.get("recorded_at"),
+                }
                 for opportunity in scan.get("opportunities", []):
                     symbol = str(opportunity.get("symbol", "")).upper()
                     buy_exchange = str(opportunity.get("buy_exchange", "")).lower()
@@ -883,7 +899,8 @@ def start_embedded(
             }
         worker = threading.Thread(target=monitor_loop, name="dominion-crypto-paper", daemon=True)
         agent_worker = threading.Thread(target=agent_feed_loop, name="dominion-agent-feeds", daemon=True)
-        strategy_worker = threading.Thread(target=strategy_loop, name="dominion-paper-strategy", daemon=True)
+        # Do not start the legacy directional MTF candle loop. The active crypto
+        # strategy is the cross-exchange gap scanner in monitor_loop above.
         testnet_monitor_worker = threading.Thread(
             target=testnet_position_monitor_loop,
             name="dominion-binance-testnet-position-monitor",
@@ -898,13 +915,13 @@ def start_embedded(
                 name="dominion-phone-cloud-heartbeat", daemon=True,
             )
         _runtime_stop, _runtime_server = stop_event, server
-        _runtime_threads = [worker, agent_worker, strategy_worker, testnet_monitor_worker, api_thread]
+        _runtime_threads = [worker, agent_worker, testnet_monitor_worker, api_thread]
         if phone_bridge_worker is not None:
             _runtime_threads.append(phone_bridge_worker)
         _runtime_state = state
         worker.start()
         agent_worker.start()
-        strategy_worker.start()
+        # Legacy MTF strategy thread intentionally remains stopped.
         if state["binance_testnet_execution"]["enabled"]:
             testnet_monitor_worker.start()
         api_thread.start()
