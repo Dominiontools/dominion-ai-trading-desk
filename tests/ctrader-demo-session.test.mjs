@@ -167,3 +167,27 @@ test("historical order and order-detail methods reject invalid input before netw
     await session.close();
   });
 });
+
+
+test("response without exact client message ID cannot resolve a pending request", async () => {
+  await withWebSocket(async () => {
+    const session = new CTraderDemoSession();
+    await session.connect();
+    session.accountId = "456";
+    const socket = MockWebSocket.instances.at(-1);
+    const requestPromise = session.ordersHistory(1_800_000_000_000, 1_800_000_060_000);
+    const request = socket.sent.at(-1);
+    socket.emit("message", { data: JSON.stringify({
+      payloadType: 2176,
+      payload: { ctidTraderAccountId: 456, order: [{ orderId: 987 }], hasMore: false }
+    }) });
+    assert.equal(session.pending.has(request.clientMsgId), true);
+    socket.emit("message", { data: JSON.stringify({
+      clientMsgId: request.clientMsgId, payloadType: 2176,
+      payload: { ctidTraderAccountId: 456, order: [{ orderId: 987 }], hasMore: false }
+    }) });
+    const result = await requestPromise;
+    assert.equal(result.orders[0].orderId, 987);
+    await session.close();
+  });
+});
