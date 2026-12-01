@@ -192,7 +192,7 @@ def _cross_exchange_scan_verified(scanner: dict) -> bool:
         completed_status
         and scanner.get("symbols_scanned", 0) >= 52
         and scanner.get("fresh_quote_count", 0) > 0
-        and scanner.get("symbols_with_two_venues", 0) > 0
+        and scanner.get("symbols_with_two_venues", 0) >= 52
         and REQUIRED_CRYPTO_MARKET_VENUES.issubset(fresh_exchanges)
         and not required_venue_errors
         and scanner.get("reason") not in {
