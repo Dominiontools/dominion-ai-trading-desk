@@ -620,10 +620,10 @@ function CryptoMonitorPanel({ settingsOnly = false }: { settingsOnly?: boolean }
         <div><small>REALIZED P/L</small><b>${String(paperTrading?.realized_pnl ?? "—")}</b></div>
         <div><small>DAILY LOSS</small><b>{paperTrading ? (Number(paperTrading.daily_loss_pct ?? 0) * 100).toFixed(2) + "%" : "—"}</b></div>
         <div><small>OPEN POSITION</small><b>{paperPosition ? String(paperPosition.symbol) + " " + String(paperPosition.side) : "None"}</b></div>
-        <div><small>STRATEGY</small><b>{String(strategyEngine?.status || "Waiting")} · {String(strategyEngine?.score ?? "—")}/{String(strategyEngine?.score_threshold ?? 6)}</b></div>
+        <div><small>ACTIVE GAP STRATEGY</small><b>{String(strategyEngine?.strategy || "CROSS_EXCHANGE_GAP_SCAN")} · {String(strategyEngine?.status || "Waiting")}</b></div>
       </div>
       <div className="panel-foot">Important: this $20 directional paper account is currently separate from the active cross-exchange gap scanner. Its balance is not being used to simulate gap trades, and its displayed P/L is not evidence of scanner performance. The active scanner records price-gap opportunities only. A dedicated two-venue inventory-aware paper simulator must be completed before scanner opportunities can produce paper fills or realized P/L. Binance Testnet order entry remains disabled until its separate gap-based executor and safety tests are complete.</div>
-      <div className="decision-list-head"><b>RECENT PAPER EVENTS</b><span>{paperTrades.length} records</span></div>
+      <div className="decision-list-head"><b>SEPARATE DIRECTIONAL PAPER HISTORY</b><span>{paperTrades.length} legacy records</span></div>
       {paperTrades.length === 0 ? <div className="decision-empty"><div><b>No gap-strategy paper fills yet</b><span>The active cross-exchange scanner records opportunities only. The $20 directional paper account is not connected to this strategy.</span></div></div> :
         paperTrades.map((trade, index) => <div className="decision-row" key={String(trade.timestamp || index)}>
           <div><b>{String(trade.event || "PAPER EVENT")} · {String(trade.symbol || trade.position && (trade.position as Record<string, unknown>).symbol || "—")}</b>
