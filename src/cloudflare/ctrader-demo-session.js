@@ -246,9 +246,10 @@ export class CTraderDemoSession {
         toTimestamp > 2_147_483_646_000) {
       throw new Error("CTRADER_ORDER_HISTORY_RANGE_INVALID");
     }
+    const accountId = this.requireAccount();
     const result = await this.request(2175, 2176, {
-      ctidTraderAccountId: this.requireAccount(), fromTimestamp, toTimestamp
-    });
+      ctidTraderAccountId: accountId, fromTimestamp, toTimestamp
+    }, (payload) => Number(payload.ctidTraderAccountId) === accountId);
     return {
       orders: Array.isArray(result.order) ? result.order : [],
       hasMore: result.hasMore === true
@@ -262,9 +263,11 @@ export class CTraderDemoSession {
         !Number.isSafeInteger(numericOrderId) || numericOrderId <= 0) {
       throw new Error("CTRADER_ORDER_ID_INVALID");
     }
+    const accountId = this.requireAccount();
     const result = await this.request(2181, 2182, {
-      ctidTraderAccountId: this.requireAccount(), orderId: numericOrderId
-    }, (payload) => String(payload.order?.orderId ?? "") === normalizedOrderId);
+      ctidTraderAccountId: accountId, orderId: numericOrderId
+    }, (payload) => Number(payload.ctidTraderAccountId) === accountId &&
+      String(payload.order?.orderId ?? "") === normalizedOrderId);
     if (!result.order || !Array.isArray(result.deal)) {
       throw new Error("CTRADER_ORDER_DETAILS_INCOMPLETE");
     }
