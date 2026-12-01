@@ -37,7 +37,9 @@ class MockWebSocket {
       2114: [2115, { symbol: [{ symbolId: 10, symbolName: "EURUSD" }] }],
       2116: [2117, { symbol: [{ symbolId: 10, digits: 5 }] }],
       2124: [2125, { position: [], order: [] }],
-      2106: [2126, { executionType: 3, position: { positionId: 88 } }]
+      2106: [2126, { executionType: 3, position: { positionId: 88 } }],
+      2175: [2176, { ctidTraderAccountId: 456, order: [{ orderId: 987, clientOrderId: "dominion_test" }], hasMore: true }],
+      2181: [2182, { ctidTraderAccountId: 456, order: { orderId: 987 }, deal: [{ dealId: 1, orderId: 987, positionId: 88, filledVolume: 1000 }] }]
     };
     const pair = payloads[request.payloadType];
     if (pair) queueMicrotask(() => this.emit("message", {
@@ -113,4 +115,53 @@ test("trendbar conversion removes incomplete candles and sorts valid history", (
   assert.equal(candles.length, 2);
   assert.ok(candles[0].timestamp < candles[1].timestamp);
   assert.equal(candles[1].close, 1.002);
+});
+
+
+test("historical order query returns exact client IDs and preserves hasMore pagination", async () => {
+  await withWebSocket(async () => {
+    const session = new CTraderDemoSession();
+    await session.connect();
+    session.accountId = "456";
+    const result = await session.ordersHistory(1_800_000_000_000, 1_800_000_060_000);
+    const sent = MockWebSocket.instances.at(-1).sent.at(-1);
+    assert.equal(sent.payloadType, 2175);
+    assert.deepEqual(sent.payload, {
+      ctidTraderAccountId: 456,
+      fromTimestamp: 1_800_000_000_000,
+      toTimestamp: 1_800_000_060_000
+    });
+    assert.equal(result.orders[0].clientOrderId, "dominion_test");
+    assert.equal(result.hasMore, true);
+    await session.close();
+  });
+});
+
+test("order details query returns the broker order and its linked execution deals", async () => {
+  await withWebSocket(async () => {
+    const session = new CTraderDemoSession();
+    await session.connect();
+    session.accountId = "456";
+    const result = await session.orderDetails(987);
+    const sent = MockWebSocket.instances.at(-1).sent.at(-1);
+    assert.equal(sent.payloadType, 2181);
+    assert.deepEqual(sent.payload, { ctidTraderAccountId: 456, orderId: 987 });
+    assert.equal(result.order.orderId, 987);
+    assert.equal(result.deals[0].positionId, 88);
+    assert.equal(result.deals[0].filledVolume, 1000);
+    await session.close();
+  });
+});
+
+test("historical order and order-detail methods reject invalid input before network requests", async () => {
+  await withWebSocket(async () => {
+    const session = new CTraderDemoSession();
+    await session.connect();
+    session.accountId = "456";
+    const socket = MockWebSocket.instances.at(-1);
+    await assert.rejects(session.ordersHistory(10, 9), /CTRADER_ORDER_HISTORY_RANGE_INVALID/);
+    await assert.rejects(session.orderDetails("invalid"), /CTRADER_ORDER_ID_INVALID/);
+    assert.equal(socket.sent.length, 0);
+    await session.close();
+  });
 });
