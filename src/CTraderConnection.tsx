@@ -29,12 +29,19 @@ export default function CTraderConnection() {
   const [launchError, setLaunchError] = useState("");
 
   useEffect(() => {
-    // Overview has .top-actions; the Settings screen does not. Mount the
-    // same cTrader connection and authorization controls in either header.
-    setTarget(
+    const findTarget = () =>
       document.querySelector<HTMLElement>(".top-actions") ||
-      document.querySelector<HTMLElement>(".settings-page .topbar")
-    );
+      document.querySelector<HTMLElement>(".settings-page .topbar");
+    const syncTarget = () => {
+      const next = findTarget();
+      setTarget((current) => current === next ? current : next);
+    };
+    syncTarget();
+    // App navigation replaces the header node. Keep the portal attached to
+    // the currently visible header rather than the detached Overview header.
+    const observer = new MutationObserver(syncTarget);
+    observer.observe(document.body, { childList: true, subtree: true });
+    return () => observer.disconnect();
   }, []);
 
   useEffect(() => {
