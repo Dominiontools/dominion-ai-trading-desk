@@ -170,17 +170,31 @@ def _apply_testnet_reconciliation(state: dict, result: dict) -> dict:
     return dict(state["binance_testnet_monitor"])
 
 
+REQUIRED_CRYPTO_MARKET_VENUES = frozenset({"Binance", "Bitget", "HTX"})
+
+
 def _cross_exchange_scan_verified(scanner: dict) -> bool:
-    """Only mark the full scanner ready when every venue has fresh coverage."""
+    """Verify the requested Binance/Bitget/HTX coverage without requiring optional OKX."""
     if not isinstance(scanner, dict):
         return False
+    status = str(scanner.get("status", ""))
+    completed_status = (
+        status in {"PAPER_OPPORTUNITY", "NO_QUALIFYING_OPPORTUNITY"}
+        or status.endswith("_PAPER_OPPORTUNITY")
+        or status.endswith("_NO_QUALIFYING_OPPORTUNITY")
+    )
+    fresh_exchanges = set(scanner.get("fresh_exchanges", []))
+    venue_errors = scanner.get("venue_errors", {})
+    if not isinstance(venue_errors, dict):
+        return False
+    required_venue_errors = REQUIRED_CRYPTO_MARKET_VENUES.intersection(venue_errors)
     return (
-        scanner.get("status") in {"PAPER_OPPORTUNITY", "NO_QUALIFYING_OPPORTUNITY"}
+        completed_status
         and scanner.get("symbols_scanned", 0) >= 52
         and scanner.get("fresh_quote_count", 0) > 0
         and scanner.get("symbols_with_two_venues", 0) > 0
-        and len(set(scanner.get("fresh_exchanges", []))) == 4
-        and not scanner.get("venue_errors")
+        and REQUIRED_CRYPTO_MARKET_VENUES.issubset(fresh_exchanges)
+        and not required_venue_errors
         and scanner.get("reason") not in {
             "FEE_CONFIG_MISSING", "INSUFFICIENT_INDEPENDENT_MARKET_QUOTES",
             "BATCH_MARKET_DATA_FETCH_FAILED",
