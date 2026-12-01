@@ -45,10 +45,17 @@ export default function CTraderEngineControls() {
       setMessage("The HTTPS Cloudflare backend address has not been added to this app build yet.");
       return;
     }
+    const url = cloudApiUrl("/operator/ctrader");
     try {
-      await Browser.open({ url: cloudApiUrl("/operator/ctrader"), presentationStyle: "popover" });
+      try {
+        await Browser.open({ url });
+        return;
+      } catch {
+        // If the native browser plugin cannot launch, navigate in the app WebView.
+      }
+      window.location.assign(url);
     } catch {
-      setMessage("Could not open the secure cTrader control page.");
+      setMessage("Could not open the secure cTrader control page. Check your internet connection and try again.");
     }
   };
 
