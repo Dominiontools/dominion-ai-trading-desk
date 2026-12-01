@@ -3,7 +3,7 @@ name: CI
 on:
   workflow_dispatch:
   push:
-    branches: ["main", "feat/demo-first-foundation", "feat/android-app", "feat/crypto-arbitrage-paper", "feat/complete-demo-trading-engine"]
+    branches: ["main", "feat/demo-first-foundation", "feat/android-app", "feat/crypto-arbitrage-paper", "feat/complete-demo-trading-engine", "cloudflare-backend-migration"]
   pull_request:
     branches: ["main"]
 
