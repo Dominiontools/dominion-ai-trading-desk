@@ -613,7 +613,7 @@ function CryptoMonitorPanel({ settingsOnly = false }: { settingsOnly?: boolean }
       <div className="panel-foot">The cross-exchange monitor selects up to 52 liquid USDT pairs from Binance 24-hour quote volume and requests one batched REST snapshot per venue. One-second polling is a target, not a guarantee; actual cycles depend on venue response times and rate limits. This checklist separates code work from external approvals and tests. Live-money trading remains locked, even after demo checks pass.</div>
     </div>
     <div className="agent-runtime-list paper-book-panel">
-      <div className="decision-list-head"><b>PAPER TRADING ACCOUNT</b><span>{paperTrading ? "CONNECTED TO LOCAL ENGINE" : "WAITING FOR ENGINE"}</span></div>
+      <div className="decision-list-head"><b>DIRECTIONAL PAPER ACCOUNT</b><span>{paperTrading ? "AVAILABLE · NOT CONNECTED TO GAP SCANNER" : "WAITING FOR ENGINE"}</span></div>
       <div className="crypto-summary">
         <div><small>STARTING EQUITY</small><b>${String(paperTrading?.starting_equity ?? "20.00")}</b></div>
         <div><small>PAPER EQUITY</small><b>${String(paperTrading?.equity ?? "—")}</b></div>
@@ -622,9 +622,9 @@ function CryptoMonitorPanel({ settingsOnly = false }: { settingsOnly?: boolean }
         <div><small>OPEN POSITION</small><b>{paperPosition ? String(paperPosition.symbol) + " " + String(paperPosition.side) : "None"}</b></div>
         <div><small>STRATEGY</small><b>{String(strategyEngine?.status || "Waiting")} · {String(strategyEngine?.score ?? "—")}/{String(strategyEngine?.score_threshold ?? 6)}</b></div>
       </div>
-      <div className="panel-foot">Active crypto strategy: cross-exchange price-gap scanning across up to 52 liquid USDT markets using Binance, Bitget and HTX public quotes. Candidates are checked for fresh independent quotes and fee-adjusted edge, then recorded for paper review. Binance Testnet order entry remains unavailable until a dedicated gap-based executor and its safety tests are complete. The old directional multi-timeframe candle strategy is not active.</div>
+      <div className="panel-foot">Important: this $20 directional paper account is currently separate from the active cross-exchange gap scanner. Its balance is not being used to simulate gap trades, and its displayed P/L is not evidence of scanner performance. The active scanner records price-gap opportunities only. A dedicated two-venue inventory-aware paper simulator must be completed before scanner opportunities can produce paper fills or realized P/L. Binance Testnet order entry remains disabled until its separate gap-based executor and safety tests are complete.</div>
       <div className="decision-list-head"><b>RECENT PAPER EVENTS</b><span>{paperTrades.length} records</span></div>
-      {paperTrades.length === 0 ? <div className="decision-empty"><div><b>No paper trades yet</b><span>Entries and exits will be recorded here after a validated multi-timeframe confluence signal.</span></div></div> :
+      {paperTrades.length === 0 ? <div className="decision-empty"><div><b>No gap-strategy paper fills yet</b><span>The active cross-exchange scanner records opportunities only. The $20 directional paper account is not connected to this strategy.</span></div></div> :
         paperTrades.map((trade, index) => <div className="decision-row" key={String(trade.timestamp || index)}>
           <div><b>{String(trade.event || "PAPER EVENT")} · {String(trade.symbol || trade.position && (trade.position as Record<string, unknown>).symbol || "—")}</b>
             <small>{String(trade.exit_reason || trade.reason || trade.signal_reason || "Paper decision")}</small></div>
