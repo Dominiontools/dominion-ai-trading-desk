@@ -130,7 +130,8 @@ function CryptoMonitorPanel({ settingsOnly = false }: { settingsOnly?: boolean }
   const [phoneBridgeEndpoint, setPhoneBridgeEndpoint] = useState("");
   const [phoneBridgeSecret, setPhoneBridgeSecret] = useState("");
   const [phoneBridgeConfigured, setPhoneBridgeConfigured] = useState(false);
-  const [phoneBridgeMessage, setPhoneBridgeMessage] = useState("Phone-to-cloud status bridge is not configured.");
+  const [secureStorageLoading, setSecureStorageLoading] = useState(true);
+  const [phoneBridgeMessage, setPhoneBridgeMessage] = useState("Checking saved secure settings on this phone…");
   const [phoneBridgeBusy, setPhoneBridgeBusy] = useState(false);
   const [credentialSaved, setCredentialSaved] = useState(false);
   const [credentialMessage, setCredentialMessage] = useState("Credentials not saved");
@@ -149,22 +150,43 @@ function CryptoMonitorPanel({ settingsOnly = false }: { settingsOnly?: boolean }
   const isNativeApp = Capacitor.isNativePlatform();
 
   useEffect(() => {
-    if (!isNativeApp) return;
-    void Promise.all([
+    if (!isNativeApp) {
+      setSecureStorageLoading(false);
+      return;
+    }
+    let active = true;
+    // Restore each secure preference independently. A failure in one Android
+    // Keystore lookup must not make the other saved credentials appear lost.
+    void Promise.allSettled([
       TradingEngine.binanceTestnetCredentialStatus(),
       TradingEngine.binanceTestnetOrdersEnabled(),
       TradingEngine.phoneBridgeConfigStatus()
-    ]).then(([binance, automation, bridge]) => {
-      setCredentialSaved(binance.saved);
-      setCredentialMessage(binance.saved ? "Encrypted credentials are stored on this phone." : "Credentials not saved");
-      setTestnetAutomationEnabled(automation.enabled);
-      setPhoneBridgeEndpoint(bridge.endpoint || "");
-      setPhoneBridgeConfigured(bridge.configured);
-      setPhoneBridgeMessage(bridge.configured ? "Bridge secret is encrypted in a separate Android Keystore key." : "Phone-to-cloud status bridge is not configured.");
-      setTestnetAutomationMessage(automation.enabled ? "Testnet automation is enabled. The engine must be running to act on new signals." : "Automated Testnet orders are OFF.");
-    }).catch(() => {
-      setCredentialMessage("Secure storage status unavailable");
+    ]).then(([binanceResult, automationResult, bridgeResult]) => {
+      if (!active) return;
+      if (binanceResult.status === "fulfilled") {
+        const binance = binanceResult.value;
+        setCredentialSaved(binance.saved);
+        setCredentialMessage(binance.saved ? "Saved securely on this phone. Re-entering the key is not required." : "No Binance Testnet key is saved on this phone.");
+      } else {
+        setCredentialMessage("Could not read Binance secure-storage status. Your saved key has not been cleared.");
+      }
+      if (automationResult.status === "fulfilled") {
+        const automation = automationResult.value;
+        setTestnetAutomationEnabled(automation.enabled);
+        setTestnetAutomationMessage(automation.enabled ? "Testnet automation is enabled. The engine must be running to act on new signals." : "Automated Testnet orders are OFF.");
+      }
+      if (bridgeResult.status === "fulfilled") {
+        const bridge = bridgeResult.value;
+        setPhoneBridgeEndpoint(bridge.endpoint || "");
+        setPhoneBridgeConfigured(bridge.configured);
+        setPhoneBridgeMessage(bridge.configured ? "Saved securely on this phone. The secret stays in Android Keystore; you do not need to enter it again." : "Phone-to-cloud status bridge is not configured.");
+      } else {
+        setPhoneBridgeMessage("Could not read bridge secure-storage status. The saved secret has not been cleared.");
+      }
+    }).finally(() => {
+      if (active) setSecureStorageLoading(false);
     });
+    return () => { active = false; };
   }, [isNativeApp]);
 
   const saveTestnetCredentials = useCallback(async () => {
@@ -486,16 +508,16 @@ function CryptoMonitorPanel({ settingsOnly = false }: { settingsOnly?: boolean }
     </div>
     </>}
     {settingsOnly && <div className="agent-runtime-list credential-panel">
-      <div className="decision-list-head"><b>BINANCE SPOT TESTNET CREDENTIALS</b><span>{credentialSaved ? "ENCRYPTED ON DEVICE" : "NOT CONNECTED"}</span></div>
+      <div className="decision-list-head"><b>BINANCE SPOT TESTNET CREDENTIALS</b><span>{secureStorageLoading ? "CHECKING SAVED KEY" : credentialSaved ? "ENCRYPTED ON DEVICE" : "NOT SAVED"}</span></div>
       <div className="panel-foot">Enter Testnet-only API credentials. They are encrypted by Android Keystore and are not sent to a server. Automated demo orders require Spot trading permission on the Testnet key; keep withdrawals disabled and never use production keys.</div>
       <input aria-label="Binance Testnet API key" type="password" autoComplete="off" placeholder={isNativeApp ? "Binance Spot Testnet API key" : "Available in the Android app"} value={testnetApiKey} onChange={event => setTestnetApiKey(event.target.value)} disabled={!isNativeApp || credentialBusy} />
       <input aria-label="Binance Testnet API secret" type="password" autoComplete="off" placeholder="Binance Spot Testnet API secret" value={testnetApiSecret} onChange={event => setTestnetApiSecret(event.target.value)} disabled={!isNativeApp || credentialBusy} />
       <div className="engine-control-actions">
         <button className="engine-start" onClick={() => void saveTestnetCredentials()} disabled={!isNativeApp || credentialBusy || !testnetApiKey.trim() || !testnetApiSecret.trim()}>Save encrypted credentials</button>
-        <button className="engine-start" onClick={() => void checkTestnetAccount()} disabled={!isNativeApp || !credentialSaved || accountBusy || credentialBusy}>{accountBusy ? "Checking account…" : "Check Testnet account"}</button>
+        <button className="engine-start" onClick={() => void checkTestnetAccount()} disabled={!isNativeApp || secureStorageLoading || !credentialSaved || accountBusy || credentialBusy}>{accountBusy ? "Checking account…" : "Check Testnet account"}</button>
         <button className="engine-stop" onClick={() => void clearTestnetCredentials()} disabled={!isNativeApp || credentialBusy || !credentialSaved}>Clear credentials</button>
       </div>
-      <small className="engine-control-state">{isNativeApp ? credentialMessage : "Install the Android app to use device-secure credential storage."}</small>
+      <small className="engine-control-state">{isNativeApp ? (secureStorageLoading ? "Restoring saved Binance key status from Android Keystore…" : credentialMessage) : "Install the Android app to use device-secure credential storage."}</small>
       <div className="decision-list">
         <div className="decision-list-head"><b>BINANCE TESTNET AUTOMATION</b><span>{testnetAutomationEnabled ? "ENABLED" : "OFF BY DEFAULT"}</span></div>
         <div className="panel-foot">This switch controls simulated Binance Spot Testnet BUY orders only. When enabled, valid strategy signals may place orders with exchange-hosted stop-loss and take-profit protection after all account, fee, position and daily-risk checks. It never enables live trading.</div>
@@ -520,15 +542,15 @@ function CryptoMonitorPanel({ settingsOnly = false }: { settingsOnly?: boolean }
       </div>}
     </div>}
       <div className="decision-list">
-        <div className="decision-list-head"><b>PHONE-TO-CLOUD STATUS BRIDGE</b><span>{phoneBridgeConfigured ? "SECRET ENCRYPTED" : "NOT CONFIGURED"}</span></div>
+        <div className="decision-list-head"><b>PHONE-TO-CLOUD STATUS BRIDGE</b><span>{secureStorageLoading ? "CHECKING SAVED BRIDGE" : phoneBridgeConfigured ? "SECRET ENCRYPTED" : "NOT CONFIGURED"}</span></div>
         <div className="panel-foot">Optional telemetry only. The phone sends an allowlisted status snapshot every 30 seconds over HTTPS. The bridge secret is stored under a separate Android Keystore key; it is never sent back to this screen. This does not enable cloud trading or send trading commands.</div>
         <input aria-label="Cloudflare phone bridge HTTPS endpoint" type="url" autoComplete="off" placeholder="https://your-domain.example/api/crypto/phone/status" value={phoneBridgeEndpoint} onChange={event => setPhoneBridgeEndpoint(event.target.value)} disabled={!isNativeApp || phoneBridgeBusy} />
         <input aria-label="Phone bridge shared secret" type="password" autoComplete="new-password" placeholder="Separate 32–512 character bridge secret" value={phoneBridgeSecret} onChange={event => setPhoneBridgeSecret(event.target.value)} disabled={!isNativeApp || phoneBridgeBusy} />
         <div className="engine-control-actions">
           <button className="engine-start" onClick={() => void savePhoneBridge()} disabled={!isNativeApp || phoneBridgeBusy || !phoneBridgeEndpoint.trim() || !phoneBridgeSecret.trim()}>{phoneBridgeBusy ? "Saving…" : "Save encrypted bridge settings"}</button>
-          <button className="engine-stop" onClick={() => void clearPhoneBridge()} disabled={!isNativeApp || phoneBridgeBusy || !phoneBridgeConfigured}>Clear bridge</button>
+          <button className="engine-stop" onClick={() => void clearPhoneBridge()} disabled={!isNativeApp || secureStorageLoading || phoneBridgeBusy || !phoneBridgeConfigured}>Clear bridge</button>
         </div>
-        <small className="engine-control-state">{isNativeApp ? phoneBridgeMessage : "Available only in the Android app."}</small>
+        <small className="engine-control-state">{isNativeApp ? (secureStorageLoading ? "Restoring saved bridge settings from Android Keystore…" : phoneBridgeMessage) : "Available only in the Android app."}</small>
       </div>
     {!settingsOnly && <>
     <div className="crypto-summary">
