@@ -137,7 +137,30 @@ export default function CTraderEngineControls() {
     await submitConfig(nextEnabled);
   };
 
-  if (isNativeApp) return <section className="agent-runtime-list ctrader-engine-panel">\n    <div className="decision-list-head"><b>CTRADER / PEPPERSTONE DEMO ENGINE</b><span>SECURE BROWSER CONTROL</span></div>\n    <p className="panel-foot">For security, engine settings are managed in the Dominion administrator-protected operator page. The APK does not store or bypass your operator login.</p>\n    <button type="button" className="engine-start" onClick={() => void openSecureOperator()} disabled={!cloudBackendConfigured()}>Open secure cTrader controls</button>\n    <small className="engine-control-state">{message || (!cloudBackendConfigured() ? "Waiting for the final HTTPS Cloudflare Worker address to be configured in this build." : "Sign in with your Dominion administrator password in the browser to view status and manage demo-only settings.")}</small>\n  </section>;
+  if (isNativeApp) return (
+    <section className="agent-runtime-list ctrader-engine-panel">
+      <div className="decision-list-head">
+        <b>CTRADER / PEPPERSTONE DEMO ENGINE</b>
+        <span>SECURE BROWSER CONTROL</span>
+      </div>
+      <p className="panel-foot">
+        For security, engine settings are managed in the Dominion administrator-protected operator page. The APK does not store or bypass your operator login.
+      </p>
+      <button
+        type="button"
+        className="engine-start"
+        onClick={() => void openSecureOperator()}
+        disabled={!cloudBackendConfigured()}
+      >
+        Open secure cTrader controls
+      </button>
+      <small className="engine-control-state">
+        {message || (!cloudBackendConfigured()
+          ? "Cloudflare backend is unavailable. Check the app build configuration."
+          : "Sign in with your Dominion administrator password to authorize and manage cTrader DEMO trading.")}
+      </small>
+    </section>
+  );
 
   const enabled = status?.enabled === true;
   const authorized = status?.tradingAuthorized === true;
