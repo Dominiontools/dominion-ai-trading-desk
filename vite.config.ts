@@ -7,7 +7,7 @@ export default defineConfig(({ mode }) => {
     plugins: [react()],
     define: {
       "process.env.NEXT_PUBLIC_CLOUD_BACKEND_URL": JSON.stringify(
-        env.NEXT_PUBLIC_CLOUD_BACKEND_URL || env.VITE_CLOUD_BACKEND_URL || ""
+        process.env.NEXT_PUBLIC_CLOUD_BACKEND_URL || process.env.VITE_CLOUD_BACKEND_URL || env.NEXT_PUBLIC_CLOUD_BACKEND_URL || env.VITE_CLOUD_BACKEND_URL || ""
       )
     },
     server: { port: 5173 }
