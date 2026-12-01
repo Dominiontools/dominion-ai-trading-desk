@@ -47,6 +47,23 @@ export default function CTraderConnection() {
   }, []);
 
   useEffect(() => {
+    // Preserve the user's requested permission while the administrator gate
+    // is shown. Once the gate authenticates and renders this component, begin
+    // the matching OAuth flow automatically instead of requiring a second,
+    // easily missed tap in the secure browser page.
+    if (typeof window !== "undefined" &&
+        window.location.pathname.startsWith("/operator/ctrader")) {
+      const requestedMode = new URLSearchParams(window.location.search).get("authorize");
+      if (requestedMode === "trading" || requestedMode === "view-only") {
+        window.history.replaceState({}, "", window.location.pathname);
+        window.location.replace(cloudApiUrl(
+          requestedMode === "trading" ? TRADING_CONNECT_PATH : CONNECT_PATH
+        ));
+      }
+    }
+  }, []);
+
+  useEffect(() => {
     let active = true;
     const refresh = async () => {
       try {
@@ -88,7 +105,7 @@ export default function CTraderConnection() {
       window.location.pathname.startsWith("/operator/ctrader");
     const path = onOperatorPage
       ? (mode === "trading" ? TRADING_CONNECT_PATH : CONNECT_PATH)
-      : "/operator/ctrader";
+      : `/operator/ctrader?authorize=${mode}`;
     const url = cloudApiUrl(path);
     try {
       if (Capacitor.isNativePlatform()) {
