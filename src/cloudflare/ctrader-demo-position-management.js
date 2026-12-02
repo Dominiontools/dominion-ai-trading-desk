@@ -51,7 +51,8 @@ export async function manageCTraderDemoPosition({
   const positionId = String(activePosition?.positionId ?? "");
   const state = positionFrom(activePosition);
   const trade = brokerPosition?.tradeData ?? {};
-  if (!/^\d{1,30}$/.test(positionId) ||
+  const numericPositionId = Number(positionId);
+  if (!/^\d{1,30}$/.test(positionId) || !Number.isSafeInteger(numericPositionId) || numericPositionId <= 0 ||
       String(brokerPosition?.positionId ?? "") !== positionId ||
       !["BUY", "SELL"].includes(state.side) ||
       num(trade.volume) <= 0 || num(trade.symbolId) !== num(state.symbolId) ||
