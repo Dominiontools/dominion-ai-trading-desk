@@ -61,7 +61,8 @@ function setup(overrides = {}) {
     },
     nowMs: 1_800_000_000_000,
     sessionFactory: overrides.sessionFactory ?? (() => session),
-    services
+    services,
+    runCycle: overrides.runCycle ?? null
   });
   return { resultPromise, calls };
 }
@@ -206,6 +207,7 @@ test("strategy callback runs only after reconciliation while the session and loc
 test("lost execution lease blocks the strategy callback before any broker action", async () => {
   let cycleCalled = false;
   const { resultPromise, calls } = setup({
+    runCycle: async () => { cycleCalled = true; return { safe: true }; },
     services: { async renewLock() { calls.push("lease-lost"); return null; } }
   });
   const result = await resultPromise;
