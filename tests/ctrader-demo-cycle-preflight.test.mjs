@@ -363,3 +363,45 @@ test("UNKNOWN intent is not repaired from symbol and volume without exact saved 
   assert.equal(result.safe, false);
   assert.equal(result.reason, "UNRESOLVED_ORDER_INTENT");
 });
+
+
+test("historical exact-order recovery runs before the broker-D1 mismatch gate", async () => {
+  const calls = [];
+  let intentReads = 0;
+  const { resultPromise } = setup({
+    services: {
+      async readIntents() {
+        intentReads += 1;
+        return intentReads === 1
+          ? [{
+              clientOrderId: "dominion_order_123", state: "UNKNOWN",
+              createdAt: 1_800_000_000,
+              intent: {
+                symbolId: 7, side: "BUY", volume: 1000,
+                stopLoss: 1.05, takeProfit: 1.15
+              }
+            }]
+          : [];
+      },
+      assertNoUnresolved(intents) { return { safe: intents.length === 0 }; },
+      async resolveHistoricalOrderIntent(args) {
+        calls.push("historical-recovery");
+        assert.equal(args.intentRecord.clientOrderId, "dominion_order_123");
+        assert.equal(args.session !== null, true);
+        return {
+          safe: true, resolved: 1,
+          clientOrderId: "dominion_order_123", positionId: "99"
+        };
+      },
+      async appendEvent(_db, event) { calls.push(event.eventType); },
+      reconcilePosition() {
+        calls.push("position-reconcile");
+        return { safe: true, state: "FLAT" };
+      }
+    }
+  });
+  const result = await resultPromise;
+  assert.equal(result.safe, true);
+  assert.ok(calls.indexOf("historical-recovery") < calls.indexOf("position-reconcile"));
+  assert.ok(calls.includes("ORDER_INTENT_RECOVERED_FROM_HISTORICAL_ORDER"));
+});
