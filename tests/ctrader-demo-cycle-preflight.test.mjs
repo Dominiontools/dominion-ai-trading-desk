@@ -333,7 +333,7 @@ test("exact broker-confirmed protected position can repair an UNKNOWN intent aft
   });
   assert.equal(result.safe, true);
   assert.equal(result.resolved, 1);
-  assert.equal(transitionArgs[4], "UNKNOWN");
+  assert.equal(transitionArgs[5], "UNKNOWN");
   assert.equal(transitionArgs[0], "FILLED");
 });
 
