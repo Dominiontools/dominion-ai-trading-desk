@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { reconcileCTraderDemoCycle } from "../src/cloudflare/ctrader-demo-cycle-preflight.js";
 import { evaluateCTraderDemoSession } from "../src/cloudflare/ctrader-session-guard.js";
+import { resolvePersistedCTraderFilledIntent } from "../src/cloudflare/ctrader-order-intent-recovery.js";
 
 const config = {
   enabled: true, environment: "demo", profile: "intraday", scoreThreshold: 6,
@@ -280,4 +281,85 @@ test("persisted exact-ID fill intent is repaired before broker-D1 mismatch gate"
   assert.equal(result.safe, true);
   assert.ok(calls.indexOf("recover-exact-id") < calls.indexOf("reconcile-position"));
   assert.ok(calls.includes("reconcile-position"));
+});
+
+
+test("exact broker-confirmed protected position can repair an UNKNOWN intent after restart", async () => {
+  let transitionArgs;
+  const db = {
+    prepare(sql) {
+      assert.match(sql, /UPDATE ctrader_order_intents/);
+      return {
+        bind(...args) {
+          transitionArgs = args;
+          return {
+            async first() {
+              return {
+                client_order_id: "dominion_order_123",
+                state: "FILLED",
+                broker_position_id: "99"
+              };
+            }
+          };
+        }
+      };
+    }
+  };
+  const intent = {
+    clientOrderId: "dominion_order_123",
+    state: "UNKNOWN",
+    intent: {
+      symbolId: 7, side: "BUY", volume: 100,
+      stopLoss: 1.05, takeProfit: 1.15, entryPrice: 1.1
+    }
+  };
+  const storedPosition = {
+    positionId: "99",
+    position: {
+      brokerConfirmed: true,
+      clientOrderId: "dominion_order_123",
+      symbolId: 7, side: "BUY", volume: 100,
+      stopLoss: 1.05, takeProfit: 1.15, entryPrice: 1.1
+    }
+  };
+  const brokerPositions = [{
+    positionId: "99",
+    tradeData: { symbolId: 7, tradeSide: 1, volume: 100 },
+    stopLoss: 1.05, takeProfit: 1.15, price: 1.1
+  }];
+  const result = await resolvePersistedCTraderFilledIntent({
+    db, accountId: "12345", unresolvedIntents: [intent],
+    storedPosition, brokerPositions, nowMs: 1_800_000_000_000
+  });
+  assert.equal(result.safe, true);
+  assert.equal(result.resolved, 1);
+  assert.equal(transitionArgs[4], "UNKNOWN");
+  assert.equal(transitionArgs[0], "FILLED");
+});
+
+test("UNKNOWN intent is not repaired from symbol and volume without exact saved client order ID", async () => {
+  const db = { prepare() { throw new Error("No transition should be attempted."); } };
+  const result = await resolvePersistedCTraderFilledIntent({
+    db, accountId: "12345",
+    unresolvedIntents: [{
+      clientOrderId: "dominion_order_123", state: "UNKNOWN",
+      intent: { symbolId: 7, side: "BUY", volume: 100, stopLoss: 1.05, takeProfit: 1.15, entryPrice: 1.1 }
+    }],
+    storedPosition: {
+      positionId: "99",
+      position: {
+        brokerConfirmed: true, clientOrderId: "different_order_456",
+        symbolId: 7, side: "BUY", volume: 100,
+        stopLoss: 1.05, takeProfit: 1.15, entryPrice: 1.1
+      }
+    },
+    brokerPositions: [{
+      positionId: "99",
+      tradeData: { symbolId: 7, tradeSide: 1, volume: 100 },
+      stopLoss: 1.05, takeProfit: 1.15, price: 1.1
+    }],
+    nowMs: 1_800_000_000_000
+  });
+  assert.equal(result.safe, false);
+  assert.equal(result.reason, "UNRESOLVED_ORDER_INTENT");
 });
