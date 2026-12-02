@@ -7,7 +7,7 @@ function finitePositive(value) {
 
 function numericId(value) {
   const id = String(value ?? "");
-  return /^\\d{1,30}$/.test(id) ? id : "";
+  return /^\d{1,30}$/.test(id) ? id : "";
 }
 
 /**
