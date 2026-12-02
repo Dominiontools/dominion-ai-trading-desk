@@ -37,6 +37,7 @@ function setup(overrides = {}) {
       calls.push("lock");
       return { lockName, lockId };
     },
+    async renewLock(_db, lockName, lockId) { calls.push("renew-lock"); return { lockName, lockId }; },
     async releaseLock() { calls.push("unlock"); },
     async readPosition() { return null; },
     async readIntents() { return []; },
@@ -178,6 +179,7 @@ test("strategy callback runs only after reconciliation while the session and loc
       async readStatus() { return status; },
       async loadToken() { return token; },
       async acquireLock(_db, lockName, lockId) { calls.push("lock"); return { lockName, lockId }; },
+      async renewLock(_db, lockName, lockId) { calls.push("renew-lock"); return { lockName, lockId }; },
       async releaseLock() { calls.push("unlock"); },
       async readPosition() { return null; },
       async readIntents() { return []; },
@@ -199,6 +201,18 @@ test("strategy callback runs only after reconciliation while the session and loc
   assert.ok(calls.indexOf("cycle") > calls.indexOf("reconcile"));
   assert.ok(calls.indexOf("close") > calls.indexOf("cycle"));
   assert.ok(calls.indexOf("unlock") > calls.indexOf("close"));
+});
+
+test("lost execution lease blocks the strategy callback before any broker action", async () => {
+  let cycleCalled = false;
+  const { resultPromise, calls } = setup({
+    services: { async renewLock() { calls.push("lease-lost"); return null; } }
+  });
+  const result = await resultPromise;
+  assert.equal(result.reason, "EXECUTION_LOCK_LEASE_LOST");
+  assert.equal(cycleCalled, false);
+  assert.ok(calls.includes("close"));
+  assert.ok(calls.includes("unlock"));
 });
 
 test("broker connection failure closes the session and releases the execution lock", async () => {
