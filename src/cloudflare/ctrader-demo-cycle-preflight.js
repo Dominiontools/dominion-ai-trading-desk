@@ -16,6 +16,7 @@ import {
   reconcileCTraderPositionState
 } from "./ctrader-execution-reconciliation.js";
 import { resolvePersistedCTraderFilledIntent } from "./ctrader-order-intent-recovery.js";
+import { resolveCTraderIntentFromOrderHistory } from "./ctrader-historical-order-recovery.js";
 import { evaluateCTraderDemoSession } from "./ctrader-session-guard.js";
 
 const DEFAULT_SERVICES = {
@@ -30,6 +31,7 @@ const DEFAULT_SERVICES = {
   reconcilePosition: reconcileCTraderPositionState,
   assertNoUnresolved: assertNoUnresolvedCTraderOrderIntents,
   resolvePersistedFilledIntent: resolvePersistedCTraderFilledIntent,
+  resolveHistoricalOrderIntent: resolveCTraderIntentFromOrderHistory,
   evaluateSession: evaluateCTraderDemoSession
 };
 
@@ -130,9 +132,31 @@ export async function reconcileCTraderDemoCycle({
         unresolvedIntents = await api.readIntents(db, token.accountId);
         intentState = api.assertNoUnresolved(unresolvedIntents);
       }
+
+      // If the exact durable-position crash-window repair cannot resolve the
+      // intent, consult broker history. Only exact clientOrderId + complete
+      // deals + one protected open position can transition it to FILLED.
+      if (!intentState.safe && unresolvedIntents.length === 1) {
+        const historical = await api.resolveHistoricalOrderIntent({
+          db, session, accountId: token.accountId,
+          intentRecord: unresolvedIntents[0],
+          brokerPositions: brokerState.positions,
+          nowMs
+        });
+        if (historical.safe && historical.resolved > 0) {
+          await api.appendEvent(db, {
+            accountId: token.accountId,
+            eventType: "ORDER_INTENT_RECOVERED_FROM_HISTORICAL_ORDER",
+            event: { clientOrderId: historical.clientOrderId, positionId: historical.positionId },
+            nowMs
+          });
+          unresolvedIntents = await api.readIntents(db, token.accountId);
+          intentState = api.assertNoUnresolved(unresolvedIntents);
+        }
+      }
     }
 
-    // Only after the exact-ID recovery attempt do we enforce the normal
+    // Only after exact-ID recovery attempts do we enforce the normal
     // broker-versus-D1 position consistency gate.
     const positionState = api.reconcilePosition({
       brokerPositions: brokerState.positions,
