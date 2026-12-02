@@ -15,7 +15,7 @@ const brokerPosition = (overrides = {}) => ({
   ...overrides
 });
 const symbol = { digits: 5, minVolume: 1000, stepVolume: 1000 };
-function harness({ state = baseState, broker = brokerPosition(), spot = { bid: 110_500, ask: 110_510, timestamp: nowMs }, session = {} } = {}) {
+function harness({ state = baseState, broker = brokerPosition(), activePositionId = "777", spot = { bid: 110_500, ask: 110_510, timestamp: nowMs }, session = {} } = {}) {
   const calls = [];
   const db = {};
   const result = manageCTraderDemoPosition({
@@ -25,7 +25,7 @@ function harness({ state = baseState, broker = brokerPosition(), spot = { bid: 1
       async reconcile() { calls.push(["reconcile"]); return { positions: [broker] }; },
       ...session
     },
-    accountId: "123456", activePosition: { positionId: "777", position: state },
+    accountId: "123456", activePosition: { positionId: activePositionId, position: state },
     brokerPosition: broker, symbol, spot, nowMs,
     daily: null,
     // Mock D1 state functions at module boundary aren't injectable, so this
@@ -43,6 +43,7 @@ test("blocks unsafe int64 position IDs before any broker management action", asy
   const unsafeId = "9007199254740993";
   const { result, calls } = harness({
     broker: brokerPosition({ positionId: unsafeId }),
+    activePositionId: unsafeId,
     state: baseState
   });
   const output = await result;
