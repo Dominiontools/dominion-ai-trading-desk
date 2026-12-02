@@ -104,7 +104,7 @@ export async function reconcileCTraderDemoCycle({
       throw new Error("Broker reconciliation response is incomplete.");
     }
 
-    const [storedPosition, loadedIntents] = await Promise.all([
+    let [storedPosition, loadedIntents] = await Promise.all([
       api.readPosition(db, token.accountId),
       api.readIntents(db, token.accountId)
     ]);
@@ -152,6 +152,10 @@ export async function reconcileCTraderDemoCycle({
           });
           unresolvedIntents = await api.readIntents(db, token.accountId);
           intentState = api.assertNoUnresolved(unresolvedIntents);
+          // The historical resolver may have just persisted the broker
+          // position. Refresh D1 before comparing snapshots; using the earlier
+          // null/stale snapshot would incorrectly block a correctly recovered fill.
+          storedPosition = await api.readPosition(db, token.accountId);
         }
       }
     }
