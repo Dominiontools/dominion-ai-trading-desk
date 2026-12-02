@@ -1,5 +1,6 @@
 import {
   acquireExecutionLock,
+  renewExecutionLock,
   releaseExecutionLock
 } from "./ctrader-d1-store.js";
 import { readCTraderEngineConfig } from "./ctrader-engine-config-store.js";
@@ -24,6 +25,7 @@ const DEFAULT_SERVICES = {
   readStatus: readCTraderEngineStatus,
   loadToken: loadUsableCTraderToken,
   acquireLock: acquireExecutionLock,
+  renewLock: renewExecutionLock,
   releaseLock: releaseExecutionLock,
   readPosition: readCTraderActivePosition,
   readIntents: readUnresolvedCTraderOrderIntents,
@@ -220,6 +222,16 @@ export async function reconcileCTraderDemoCycle({
     });
     if (runCycle !== null) {
       if (typeof runCycle !== "function") throw new Error("Invalid cTrader cycle callback.");
+      // Broker authentication and restart recovery can consume meaningful time.
+      // Renew the account lease immediately before any strategy/management
+      // callback can submit, amend, or close a broker order.
+      const renewedLock = await api.renewLock(
+        db, lock.lockName, lock.lockId, Date.now(), 300_000
+      );
+      if (!renewedLock) {
+        return { safe: false, status: "BLOCKED", reason: "EXECUTION_LOCK_LEASE_LOST" };
+      }
+      lock = renewedLock;
       const cycleResult = await runCycle({
         db, env, session, accountId: token.accountId, config,
         position: positionState, storedPosition, brokerState, nowMs
