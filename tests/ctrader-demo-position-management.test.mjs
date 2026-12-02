@@ -39,6 +39,17 @@ test("blocks management when broker position identity or protection is inconsist
   assert.equal((await result).status, "POSITION_MANAGEMENT_RECONCILIATION_REQUIRED");
 });
 
+test("blocks unsafe int64 position IDs before any broker management action", async () => {
+  const unsafeId = "9007199254740993";
+  const { result, calls } = harness({
+    broker: brokerPosition({ positionId: unsafeId }),
+    state: baseState
+  });
+  const output = await result;
+  assert.equal(output.status, "POSITION_MANAGEMENT_RECONCILIATION_REQUIRED");
+  assert.deepEqual(calls, []);
+});
+
 test("keeps an existing protected position unchanged when targets are not reached", async () => {
   const { result, calls } = harness();
   const output = await result;
