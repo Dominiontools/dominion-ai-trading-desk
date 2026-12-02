@@ -200,6 +200,8 @@ test("strategy callback runs only after reconciliation while the session and loc
   assert.equal(result.status, "NO_QUALIFYING_SIGNAL");
   assert.equal(result.preflight.state, "FLAT");
   assert.ok(calls.indexOf("cycle") > calls.indexOf("reconcile"));
+  assert.ok(calls.indexOf("renew-lock") > calls.indexOf("reconcile"));
+  assert.ok(calls.indexOf("renew-lock") < calls.indexOf("cycle"));
   assert.ok(calls.indexOf("close") > calls.indexOf("cycle"));
   assert.ok(calls.indexOf("unlock") > calls.indexOf("close"));
 });
