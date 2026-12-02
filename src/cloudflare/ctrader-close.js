@@ -11,7 +11,10 @@ export function findReconciledPosition(reconciled, positionId) {
 }
 
 export async function closeAndVerify(session, positionId, volume) {
-  if (!/^\d{1,30}$/.test(String(positionId ?? "")) || Number(positionId) <= 0 ||
+  const normalizedPositionId = String(positionId ?? "");
+  const numericPositionId = Number(normalizedPositionId);
+  if (!/^\d{1,30}$/.test(normalizedPositionId) ||
+      !Number.isSafeInteger(numericPositionId) || numericPositionId <= 0 ||
       !(Number.isFinite(Number(volume)) && Number(volume) > 0)) {
     throw new Error("INVALID_POSITION_CLOSE_REQUEST");
   }
