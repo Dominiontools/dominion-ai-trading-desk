@@ -25,7 +25,7 @@ export async function resolvePersistedCTraderFilledIntent({
   const brokerId = String(broker?.positionId ?? "");
   const storedId = String(storedPosition.positionId ?? "");
   const expectedSide = intentData.side === "BUY" ? 1 : intentData.side === "SELL" ? 2 : 0;
-  const matches = intent.state === "SUBMITTED" &&
+  const matches = ["SUBMITTED", "UNKNOWN"].includes(intent.state) &&
     stored?.brokerConfirmed === true &&
     String(stored?.clientOrderId ?? "") === String(intent.clientOrderId ?? "") &&
     /^\d{1,30}$/.test(storedId) && brokerId === storedId &&
@@ -45,7 +45,7 @@ export async function resolvePersistedCTraderFilledIntent({
   const transitioned = await transitionCTraderOrderIntent(db, {
     clientOrderId: intent.clientOrderId,
     accountId,
-    fromState: "SUBMITTED",
+    fromState: intent.state,
     toState: "FILLED",
     brokerPositionId: storedId,
     nowMs
