@@ -5,7 +5,6 @@ import { RISK_RULES, validatePaperEntry, type EntryRiskInput } from "./risk-engi
 import {
   getLatestSolanaTokens,
   getMajorMarkets,
-  getMarketDataStatus
 } from "./market-data";
 
 interface Env {
@@ -66,10 +65,12 @@ export default {
 
     if (request.method === "GET" && url.pathname === "/api/agents/status") {
       try {
-        const [major, solana] = await Promise.all([
+        const [majorResult, solanaResult] = await Promise.allSettled([
           getMajorMarkets(env),
           getLatestSolanaTokens(env)
         ]);
+        const major = majorResult.status === "fulfilled" ? majorResult.value : null;
+        const solana = solanaResult.status === "fulfilled" ? solanaResult.value : null;
         let openPaperPositions = 0;
         if (env.DB) {
           const row = await env.DB.prepare(
@@ -77,11 +78,21 @@ export default {
           ).first<{ count: number }>();
           openPaperPositions = row?.count ?? 0;
         }
-        const marketStatus = getMarketDataStatus(major, solana);
+        const marketStatus = {
+          ok: Boolean(major && solana && !major.stale && !solana.stale),
+          staleSources: [
+            ...(major?.stale ? [major.source] : []),
+            ...(solana?.stale ? [solana.source] : [])
+          ],
+          errors: {
+            majors: majorResult.status === "rejected" ? String(majorResult.reason) : null,
+            solana: solanaResult.status === "rejected" ? String(solanaResult.reason) : null
+          }
+        };
         return json({
           ...evaluateAgents({
-            majors: major.data,
-            solana: solana.data,
+            majors: major?.data ?? [],
+            solana: solana?.data ?? [],
             marketDataStale: !marketStatus.ok,
             databaseConfigured: Boolean(env.DB),
             openPaperPositions
@@ -196,16 +207,29 @@ export default {
 
     if (request.method === "GET" && url.pathname === "/api/markets/overview") {
       try {
-        const [major, solana] = await Promise.all([
+        const [majorResult, solanaResult] = await Promise.allSettled([
           getMajorMarkets(env),
           getLatestSolanaTokens(env)
         ]);
+        const major = majorResult.status === "fulfilled" ? majorResult.value : null;
+        const solana = solanaResult.status === "fulfilled" ? solanaResult.value : null;
+        const errors = {
+          majors: majorResult.status === "rejected" ? String(majorResult.reason) : null,
+          solana: solanaResult.status === "rejected" ? String(solanaResult.reason) : null
+        };
         return json({
-          status: getMarketDataStatus(major, solana),
-          majors: major.data,
+          status: {
+            ok: Boolean(major && solana && !major.stale && !solana.stale),
+            staleSources: [
+              ...(major?.stale ? [major.source] : []),
+              ...(solana?.stale ? [solana.source] : [])
+            ],
+            errors
+          },
+          majors: major?.data ?? [],
           solana: {
-            count: solana.data.length,
-            markets: solana.data
+            count: solana?.data.length ?? 0,
+            markets: solana?.data ?? []
           },
           tradingMode: "paper_only"
         });
