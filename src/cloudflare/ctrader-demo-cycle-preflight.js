@@ -48,20 +48,23 @@ export async function reconcileCTraderDemoCycle({
   nowMs = Date.now(),
   sessionFactory = () => new CTraderDemoSession(),
   services = {},
-  runCycle = null
+  runCycle = null,
+  clock = Date.now
 }) {
   const api = { ...DEFAULT_SERVICES, ...services };
   if (!db || typeof db.prepare !== "function" ||
       !env || typeof env.CTRADER_TOKEN_ENCRYPTION_KEY !== "string" ||
       typeof env.CTRADER_CLIENT_ID !== "string" ||
       typeof env.CTRADER_CLIENT_SECRET !== "string" ||
-      !Number.isSafeInteger(nowMs) || nowMs <= 0) {
+      !Number.isSafeInteger(nowMs) || nowMs <= 0 || typeof clock !== "function") {
     return { safe: false, status: "BLOCKED", reason: "CYCLE_CONFIGURATION_INCOMPLETE" };
   }
 
   let lock = null;
   let session = null;
+  let failureStage = "INITIALIZATION";
   try {
+    failureStage = "LOAD_CONFIGURATION_AND_STATUS";
     const [savedConfig, savedStatus] = await Promise.all([
       api.readConfig(db), api.readStatus(db)
     ]);
@@ -77,6 +80,7 @@ export async function reconcileCTraderDemoCycle({
       return { safe: false, status: "BLOCKED", reason: "VERIFIED_DEMO_TRADING_AUTHORIZATION_REQUIRED" };
     }
 
+    failureStage = "LOAD_DEMO_TRADING_TOKEN";
     const token = await api.loadToken({
       db,
       tokenKind: "trading",
@@ -91,21 +95,29 @@ export async function reconcileCTraderDemoCycle({
       return { safe: false, status: "BLOCKED", reason: "DEMO_TRADING_TOKEN_UNAVAILABLE" };
     }
 
+    failureStage = "ACQUIRE_EXECUTION_LEASE";
     const lockId = crypto.randomUUID();
     const lockName = `ctrader-demo-${token.accountId}`;
-    lock = await api.acquireLock(db, lockName, lockId, nowMs, 300_000);
+    const leaseNowMs = clock();
+    if (!Number.isSafeInteger(leaseNowMs) || leaseNowMs <= 0) {
+      throw new Error("Invalid execution lease clock.");
+    }
+    lock = await api.acquireLock(db, lockName, lockId, leaseNowMs, 300_000);
     if (!lock) return { safe: false, status: "BLOCKED", reason: "EXECUTION_LOCKED" };
 
+    failureStage = "CONNECT_AND_AUTHORIZE_DEMO_SESSION";
     session = sessionFactory();
     await session.connect();
     await session.authorize(
       token.accessToken, token.accountId, env.CTRADER_CLIENT_ID, env.CTRADER_CLIENT_SECRET
     );
+    failureStage = "RECONCILE_BROKER_STATE";
     const brokerState = await session.reconcile();
     if (!brokerState || !Array.isArray(brokerState.positions) || !Array.isArray(brokerState.orders)) {
       throw new Error("Broker reconciliation response is incomplete.");
     }
 
+    failureStage = "LOAD_AND_RECOVER_DURABLE_EXECUTION_STATE";
     let [storedPosition, loadedIntents] = await Promise.all([
       api.readPosition(db, token.accountId),
       api.readIntents(db, token.accountId)
@@ -164,6 +176,7 @@ export async function reconcileCTraderDemoCycle({
 
     // Only after exact-ID recovery attempts do we enforce the normal
     // broker-versus-D1 position consistency gate.
+    failureStage = "RECONCILE_BROKER_AND_D1_POSITIONS";
     const positionState = api.reconcilePosition({
       brokerPositions: brokerState.positions,
       storedPosition
@@ -200,6 +213,7 @@ export async function reconcileCTraderDemoCycle({
       return { safe: false, status: "BLOCKED", reason: "PENDING_BROKER_ORDER" };
     }
 
+    failureStage = "VALIDATE_DEMO_SESSION_FRESHNESS";
     const sessionGate = api.evaluateSession({
       liveTradingEnabled: false,
       automationEnabled: true,
@@ -214,6 +228,7 @@ export async function reconcileCTraderDemoCycle({
       return { safe: false, status: "BLOCKED", reason: "DEMO_SESSION_GUARD_REJECTED" };
     }
 
+    failureStage = "RECORD_PREFLIGHT_RECONCILIATION";
     await api.appendEvent(db, {
       accountId: token.accountId,
       eventType: "CYCLE_PREFLIGHT_RECONCILED",
@@ -225,13 +240,19 @@ export async function reconcileCTraderDemoCycle({
       // Broker authentication and restart recovery can consume meaningful time.
       // Renew the account lease immediately before any strategy/management
       // callback can submit, amend, or close a broker order.
+      failureStage = "RENEW_EXECUTION_LEASE";
+      const renewalNowMs = clock();
+      if (!Number.isSafeInteger(renewalNowMs) || renewalNowMs <= 0) {
+        throw new Error("Invalid execution lease clock.");
+      }
       const renewedLock = await api.renewLock(
-        db, lock.lockName, lock.lockId, Date.now(), 300_000
+        db, lock.lockName, lock.lockId, renewalNowMs, 300_000
       );
       if (!renewedLock) {
         return { safe: false, status: "BLOCKED", reason: "EXECUTION_LOCK_LEASE_LOST" };
       }
       lock = renewedLock;
+      failureStage = "RUN_STRATEGY_OR_POSITION_MANAGEMENT_CALLBACK";
       const cycleResult = await runCycle({
         db, env, session, accountId: token.accountId, config,
         position: positionState, storedPosition, brokerState, nowMs
@@ -257,7 +278,12 @@ export async function reconcileCTraderDemoCycle({
       position: positionState
     };
   } catch {
-    return { safe: false, status: "BLOCKED", reason: "DEMO_CYCLE_PREFLIGHT_FAILED" };
+    return {
+      safe: false,
+      status: "BLOCKED",
+      reason: "DEMO_CYCLE_PREFLIGHT_FAILED",
+      failureStage
+    };
   } finally {
     if (session) {
       try { await session.close(); } catch { /* close is best-effort; no order is submitted here */ }
