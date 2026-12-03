@@ -280,7 +280,65 @@ export async function getLatestSolanaTokens(env: MarketEnv): Promise<CachedPaylo
         icon: null
       })).filter(token=>token.address.length>0);
     } catch (fallbackError) {
-      throw new Error(`DexScreener: ${dexError}; DexPaprika: ${fallbackError instanceof Error ? fallbackError.message : String(fallbackError)}`);
+      const paprikaError = fallbackError instanceof Error ? fallbackError.message : String(fallbackError);
+      // GeckoTerminal new-pools is the third free source; it refreshes near real-time and supplies token metadata.
+      try {
+        interface GtPool {
+          attributes: {
+            address?: string; name?: string; pool_created_at?: string;
+            base_token_price_usd?: string; fdv_usd?: string; market_cap_usd?: string; reserve_in_usd?: string;
+            price_change_percentage?: Record<string, string>;
+            volume_usd?: Record<string, string>;
+            transactions?: Record<string, { buys?: number; sells?: number }>;
+          };
+          relationships?: { base_token?: { data?: { id?: string } }; dex?: { data?: { id?: string } } };
+        }
+        interface GtIncluded {
+          id: string; type: string;
+          attributes: { address?: string; name?: string; symbol?: string; image_url?: string };
+        }
+        interface GtResponse { data?: GtPool[]; included?: GtIncluded[]; }
+        const query = new URLSearchParams({ include: "base_token,quote_token,dex", page: "1" });
+        const response = await fetchJson<GtResponse>(
+          "https://api.geckoterminal.com/api/v2/networks/solana/new_pools?" + query.toString()
+        );
+        const included = new Map((response.included ?? []).map(item => [item.id, item]));
+        return (response.data ?? []).map((pool): SolanaTokenMarket => {
+          const baseId = pool.relationships?.base_token?.data?.id;
+          const dexId = pool.relationships?.dex?.data?.id;
+          const token = baseId ? included.get(baseId) : undefined;
+          const dex = dexId ? included.get(dexId) : undefined;
+          const attrs = pool.attributes;
+          const transactions = attrs.transactions?.h24;
+          return {
+            chain: "solana",
+            address: token?.attributes.address ?? baseId?.replace(/^solana_/, "") ?? "",
+            name: token?.attributes.name ?? attrs.name?.split("/")[0]?.trim() ?? "Unknown token",
+            symbol: token?.attributes.symbol ?? "UNKNOWN",
+            dex: dex?.attributes.name ?? dexId ?? null,
+            pairAddress: attrs.address ?? null,
+            pairUrl: null,
+            priceUsd: numberOrNull(attrs.base_token_price_usd),
+            change5mPercent: numberOrNull(attrs.price_change_percentage?.m5),
+            change1hPercent: numberOrNull(attrs.price_change_percentage?.h1),
+            change24hPercent: numberOrNull(attrs.price_change_percentage?.h24),
+            volume24hUsd: numberOrNull(attrs.volume_usd?.h24),
+            liquidityUsd: numberOrNull(attrs.reserve_in_usd),
+            marketCapUsd: numberOrNull(attrs.market_cap_usd),
+            fdvUsd: numberOrNull(attrs.fdv_usd),
+            buys24h: numberOrNull(transactions?.buys),
+            sells24h: numberOrNull(transactions?.sells),
+            pairCreatedAt: attrs.pool_created_at ? Date.parse(attrs.pool_created_at) : null,
+            profileUrl: null,
+            icon: token?.attributes.image_url ?? null
+          };
+        }).filter(token => token.address.length > 0);
+      } catch (geckoError) {
+        throw new Error(
+          "DexScreener: " + dexError + "; DexPaprika: " + paprikaError +
+          "; GeckoTerminal: " + (geckoError instanceof Error ? geckoError.message : String(geckoError))
+        );
+      }
     }
   });
 }
