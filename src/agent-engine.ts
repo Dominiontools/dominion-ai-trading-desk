@@ -33,7 +33,6 @@ export function evaluateAgents(input: AgentRuntimeInput): {
   const reasons = [
     "Wallet-activity source is not connected, so copy-trading signals are unavailable.",
     "Holder concentration and token-authority checks are not yet connected.",
-    "One-hour candle data is required before hourly risk and trend decisions can be trusted."
   ];
 
   const agents: RuntimeAgent[] = [
@@ -90,16 +89,22 @@ export function evaluateAgents(input: AgentRuntimeInput): {
     {
       id: "chief-market",
       name: "Chief Market Agent",
-      status: "waiting_for_data",
-      summary: btc
-        ? "BTC 24-hour change is visible, but the configured risk trigger is hourly; waiting for one-hour candles."
-        : "Waiting for BTC market data and one-hour candles."
+      status: btc?.change1hPercent !== null && btc?.change1hPercent !== undefined ? "ready" : "waiting_for_data",
+      summary: btc?.change1hPercent === null || btc?.change1hPercent === undefined
+        ? "Waiting for BTC one-hour change data."
+        : btc.change1hPercent <= -2.5
+          ? `Risk-off: BTC is down ${btc.change1hPercent.toFixed(2)}% over one hour, crossing the 2.5% trigger.`
+          : `BTC one-hour change is ${btc.change1hPercent.toFixed(2)}%; no hourly risk-off trigger.`,
+      metrics: { btcChange1hPercent: btc?.change1hPercent ?? null, riskOffTriggerPercent: -2.5 }
     },
     {
       id: "trend",
       name: "Trend Agent",
-      status: "waiting_for_data",
-      summary: "Waiting for candle history and shorter-interval momentum data; 24-hour change alone is insufficient."
+      status: input.solana.some((token) => token.change1hPercent !== null && token.change5mPercent !== null)
+        ? "ready" : "waiting_for_data",
+      summary: input.solana.some((token) => token.change1hPercent !== null && token.change5mPercent !== null)
+        ? "Short-interval 1h and 5m momentum data is available for candidate tokens."
+        : "Waiting for short-interval momentum data."
     },
     {
       id: "validator",
