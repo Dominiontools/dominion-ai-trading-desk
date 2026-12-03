@@ -1,6 +1,7 @@
 import { AGENTS, STRATEGY_DEFAULTS } from "./agents";
 import { evaluateAgents } from "./agent-engine";
 import { readPaperTrades, readPortfolio } from "./paper-engine";
+import { RISK_RULES, validatePaperEntry, type EntryRiskInput } from "./risk-engine";
 import {
   getLatestSolanaTokens,
   getMajorMarkets,
@@ -93,6 +94,24 @@ export default {
           detail: error instanceof Error ? error.message : "Unknown agent status error"
         }, 502);
       }
+    }
+
+    if (request.method === "GET" && url.pathname === "/api/risk/rules") {
+      return json({
+        rules: RISK_RULES,
+        entryGate: "CLOSED",
+        note: "Unconfirmed liquidity and holder-concentration thresholds are intentionally unset. Missing safety evidence blocks paper entries."
+      });
+    }
+
+    if (request.method === "POST" && url.pathname === "/api/risk/validate") {
+      let body: EntryRiskInput;
+      try {
+        body = await request.json() as EntryRiskInput;
+      } catch {
+        return json({ error: "Request body must be valid JSON." }, 400);
+      }
+      return json(validatePaperEntry(body));
     }
 
     if (request.method === "GET" && url.pathname === "/api/paper/portfolio") {
