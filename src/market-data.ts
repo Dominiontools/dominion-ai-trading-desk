@@ -171,41 +171,117 @@ export async function getMajorMarkets(env: MarketEnv): Promise<CachedPayload<Maj
   });
 }
 
+interface DexScreenerProfile {
+  chainId?: string;
+  tokenAddress?: string;
+  url?: string;
+  icon?: string;
+}
+
+interface DexScreenerPair {
+  chainId?: string;
+  dexId?: string;
+  url?: string;
+  pairAddress?: string;
+  baseToken?: { address?: string; name?: string; symbol?: string };
+  priceUsd?: string | null;
+  priceChange?: Record<string, number>;
+  txns?: Record<string, { buys?: number; sells?: number }>;
+  volume?: Record<string, number>;
+  liquidity?: { usd?: number };
+  fdv?: number | null;
+  marketCap?: number | null;
+  pairCreatedAt?: number | null;
+}
+
 export async function getLatestSolanaTokens(env: MarketEnv): Promise<CachedPayload<SolanaTokenMarket[]>> {
-  // DexPaprika provides newly created tokens sorted by created_at, plus 1h/5m
-  // changes. Its free keyless allowance is sufficient for the one-minute scan.
-  return cached<SolanaTokenMarket[]>(env, "solana:dexpaprika-new-tokens", 60, "DexPaprika free public DEX API", async () => {
-    const query = new URLSearchParams({
-      order_by: "created_at",
-      sort: "desc",
-      limit: "50",
-      detailed: "true"
-    });
-    const response = await fetchJson<DexPaprikaTokenSearch>(
-      `https://api.dexpaprika.com/networks/solana/tokens/search?${query.toString()}`
-    );
-    return (response.results ?? []).map((token): SolanaTokenMarket => ({
-      chain: "solana",
-      address: token.address ?? "",
-      name: token.name ?? "Unknown token",
-      symbol: token.symbol ?? "UNKNOWN",
-      dex: null,
-      pairAddress: null,
-      pairUrl: null,
-      priceUsd: numberOrNull(token.price_usd),
-      change5mPercent: numberOrNull(token["5m"]?.last_price_usd_change),
-      change1hPercent: numberOrNull(token["1h"]?.last_price_usd_change),
-      change24hPercent: numberOrNull(token.price_change_percentage_24h),
-      volume24hUsd: numberOrNull(token.volume_usd_24h ?? token["24h"]?.volume_usd),
-      liquidityUsd: numberOrNull(token.liquidity_usd),
-      marketCapUsd: null,
-      fdvUsd: numberOrNull(token.fdv_usd),
-      buys24h: numberOrNull(token["24h"]?.buys),
-      sells24h: numberOrNull(token["24h"]?.sells),
-      pairCreatedAt: token.created_at ? Date.parse(token.created_at) : null,
-      profileUrl: null,
-      icon: null
-    })).filter((token) => token.address.length > 0);
+  return cached<SolanaTokenMarket[]>(env, "solana:latest-token-profiles", 60, "DexScreener public API (DexPaprika fallback)", async () => {
+    let dexError = "DexScreener unavailable";
+    try {
+      const profiles = await fetchJson<DexScreenerProfile[]>("https://api.dexscreener.com/token-profiles/latest/v1");
+      const profileByAddress = new Map<string, DexScreenerProfile>();
+      for (const profile of profiles) {
+        if (profile.chainId?.toLowerCase() === "solana" && profile.tokenAddress) {
+          profileByAddress.set(profile.tokenAddress, profile);
+        }
+      }
+      const addresses = [...profileByAddress.keys()].slice(0, 30);
+      if (addresses.length) {
+        const pairs = await fetchJson<DexScreenerPair[]>(
+          `https://api.dexscreener.com/tokens/v1/solana/${addresses.map(encodeURIComponent).join(",")}`
+        );
+        const bestPair = new Map<string, DexScreenerPair>();
+        for (const pair of pairs) {
+          const address = pair.baseToken?.address;
+          if (!address || !profileByAddress.has(address)) continue;
+          const current = bestPair.get(address);
+          if (!current || (pair.liquidity?.usd ?? 0) > (current.liquidity?.usd ?? 0)) bestPair.set(address, pair);
+        }
+        if (bestPair.size) {
+          return addresses.map((address): SolanaTokenMarket => {
+            const pair = bestPair.get(address);
+            const profile = profileByAddress.get(address);
+            const day = pair?.txns?.h24;
+            return {
+              chain: "solana",
+              address,
+              name: pair?.baseToken?.name ?? "Unknown token",
+              symbol: pair?.baseToken?.symbol ?? "UNKNOWN",
+              dex: pair?.dexId ?? null,
+              pairAddress: pair?.pairAddress ?? null,
+              pairUrl: pair?.url ?? profile?.url ?? null,
+              priceUsd: numberOrNull(pair?.priceUsd),
+              change5mPercent: numberOrNull(pair?.priceChange?.m5),
+              change1hPercent: numberOrNull(pair?.priceChange?.h1),
+              change24hPercent: numberOrNull(pair?.priceChange?.h24),
+              volume24hUsd: numberOrNull(pair?.volume?.h24),
+              liquidityUsd: numberOrNull(pair?.liquidity?.usd),
+              marketCapUsd: numberOrNull(pair?.marketCap),
+              fdvUsd: numberOrNull(pair?.fdv),
+              buys24h: numberOrNull(day?.buys),
+              sells24h: numberOrNull(day?.sells),
+              pairCreatedAt: numberOrNull(pair?.pairCreatedAt),
+              profileUrl: profile?.url ?? null,
+              icon: profile?.icon ?? null
+            };
+          }).sort((a,b)=>(b.liquidityUsd??0)-(a.liquidityUsd??0));
+        }
+      }
+    } catch (error) {
+      dexError = error instanceof Error ? error.message : String(error);
+    }
+
+    // DexPaprika is the secondary free source if DexScreener is rate-limited.
+    try {
+      const query = new URLSearchParams({ order_by: "created_at", sort: "desc", limit: "50", detailed: "true" });
+      const response = await fetchJson<DexPaprikaTokenSearch>(
+        `https://api.dexpaprika.com/networks/solana/tokens/search?${query.toString()}`
+      );
+      return (response.results ?? []).map((token): SolanaTokenMarket => ({
+        chain: "solana",
+        address: token.address ?? "",
+        name: token.name ?? "Unknown token",
+        symbol: token.symbol ?? "UNKNOWN",
+        dex: null,
+        pairAddress: null,
+        pairUrl: null,
+        priceUsd: numberOrNull(token.price_usd),
+        change5mPercent: numberOrNull(token["5m"]?.last_price_usd_change),
+        change1hPercent: numberOrNull(token["1h"]?.last_price_usd_change),
+        change24hPercent: numberOrNull(token.price_change_percentage_24h),
+        volume24hUsd: numberOrNull(token.volume_usd_24h ?? token["24h"]?.volume_usd),
+        liquidityUsd: numberOrNull(token.liquidity_usd),
+        marketCapUsd: null,
+        fdvUsd: numberOrNull(token.fdv_usd),
+        buys24h: numberOrNull(token["24h"]?.buys),
+        sells24h: numberOrNull(token["24h"]?.sells),
+        pairCreatedAt: token.created_at ? Date.parse(token.created_at) : null,
+        profileUrl: null,
+        icon: null
+      })).filter(token=>token.address.length>0);
+    } catch (fallbackError) {
+      throw new Error(`DexScreener: ${dexError}; DexPaprika: ${fallbackError instanceof Error ? fallbackError.message : String(fallbackError)}`);
+    }
   });
 }
 
