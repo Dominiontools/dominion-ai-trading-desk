@@ -17,11 +17,12 @@ export interface AgentRuntimeInput {
   databaseConfigured: boolean;
   openPaperPositions: number;
   safetyChecks?: SolanaTokenSafety[];
+  approvedCandidatesCount: number;
 }
 
 export function evaluateAgents(input: AgentRuntimeInput): {
   agents: RuntimeAgent[];
-  paperEntryGate: "CLOSED";
+  paperEntryGate: "OPEN" | "CLOSED";
   reasons: string[];
 } {
   const validPrices = input.solana.filter((token) =>
@@ -36,10 +37,13 @@ export function evaluateAgents(input: AgentRuntimeInput): {
     item.mintAuthorityRevoked !== null && item.freezeAuthorityRevoked !== null
   ).length;
   const btc = input.majors.find((market) => market.symbol === "BTC");
-  const reasons = [
-    "No tracked wallet list has been configured, so copy-trading signals are unavailable.",
-    "Minimum liquidity and maximum holder-concentration thresholds remain unset."
-  ];
+  const reasons: string[] = [];
+  if (input.approvedCandidatesCount === 0) {
+    reasons.push("No Solana candidate currently passes every configured paper-entry check.");
+  }
+  if (input.approvedCandidatesCount > 0 && safetyChecks.length === 0) {
+    reasons.push("Safety evidence is not yet available for the approved candidate.");
+  }
 
   const agents: RuntimeAgent[] = [
     {
@@ -121,14 +125,18 @@ export function evaluateAgents(input: AgentRuntimeInput): {
     {
       id: "validator",
       name: "Signal Validator Agent",
-      status: "blocked",
-      summary: "Paper entries are blocked until freshness, liquidity thresholds, holder distribution and token-safety checks are available."
+      status: input.approvedCandidatesCount > 0 ? "ready" : "blocked",
+      summary: input.approvedCandidatesCount > 0
+        ? `${input.approvedCandidatesCount} candidate(s) passed the deterministic paper-entry validator.`
+        : "No candidate passed all configured freshness, liquidity, holder, authority, RugCheck, BTC-risk and trend checks."
     },
     {
       id: "paper-execution",
       name: "Paper Execution Agent",
-      status: "disabled",
-      summary: "The simulator is being built. Real-money execution is not implemented and remains disabled."
+      status: input.databaseConfigured && input.approvedCandidatesCount > 0 ? "ready" : "disabled",
+      summary: input.databaseConfigured && input.approvedCandidatesCount > 0
+        ? "Paper simulator is ready for validated simulated entries only. Real-money execution is not implemented."
+        : "Paper entries are waiting for a fully validated candidate and database. Real-money execution is not implemented."
     },
     {
       id: "reporting",
@@ -141,5 +149,9 @@ export function evaluateAgents(input: AgentRuntimeInput): {
   ];
 
   if (input.marketDataStale) reasons.unshift("One or more market-data sources are stale.");
-  return { agents, paperEntryGate: "CLOSED", reasons };
+  return {
+    agents,
+    paperEntryGate: input.approvedCandidatesCount > 0 && !input.marketDataStale ? "OPEN" : "CLOSED",
+    reasons
+  };
 }
