@@ -366,6 +366,27 @@ class CryptoPaperMonitor:
                 execution_blocked=True,
             )
 
+        # Refresh mark-to-market values only from fresh, independent venue quotes.
+        # Median venue midpoints avoid letting one exchange set the entire paper book.
+        if self.gap_paper_desk is not None:
+            paper_snapshot = self.gap_paper_desk.snapshot()
+            if paper_snapshot.get("seeded") is True:
+                tracked_symbols = set(paper_snapshot.get("mark_prices", {}))
+                mids_by_symbol: dict[str, list[float]] = {}
+                for quote in fresh_quotes:
+                    if quote.symbol in tracked_symbols:
+                        mids_by_symbol.setdefault(quote.symbol, []).append(
+                            (float(quote.bid) + float(quote.ask)) / 2
+                        )
+                marks = {
+                    symbol: sorted(values)[len(values) // 2]
+                    if len(values) % 2 else
+                    (sorted(values)[len(values) // 2 - 1] + sorted(values)[len(values) // 2]) / 2
+                    for symbol, values in mids_by_symbol.items() if values
+                }
+                if marks:
+                    self.gap_paper_desk.update_mark_prices(marks)
+
         # The dedicated gap ledger is separate from the legacy directional
         # paper book. It only simulates when the operator has explicitly seeded
         # per-venue quote and base inventory; otherwise candidates remain waiting.
