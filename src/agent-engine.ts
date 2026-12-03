@@ -1,0 +1,128 @@
+import type { MajorMarket, SolanaTokenMarket } from "./market-data";
+
+export type RuntimeAgentStatus = "ready" | "waiting_for_data" | "blocked" | "disabled";
+
+export interface RuntimeAgent {
+  id: string;
+  name: string;
+  status: RuntimeAgentStatus;
+  summary: string;
+  metrics?: Record<string, number | string | boolean | null>;
+}
+
+export interface AgentRuntimeInput {
+  majors: MajorMarket[];
+  solana: SolanaTokenMarket[];
+  marketDataStale: boolean;
+  databaseConfigured: boolean;
+  openPaperPositions: number;
+}
+
+export function evaluateAgents(input: AgentRuntimeInput): {
+  agents: RuntimeAgent[];
+  paperEntryGate: "CLOSED";
+  reasons: string[];
+} {
+  const validPrices = input.solana.filter((token) =>
+    token.priceUsd !== null && token.priceUsd > 0
+  ).length;
+  const liquidityMeasured = input.solana.filter((token) =>
+    token.liquidityUsd !== null
+  ).length;
+  const btc = input.majors.find((market) => market.symbol === "BTC");
+  const reasons = [
+    "Wallet-activity source is not connected, so copy-trading signals are unavailable.",
+    "Holder concentration and token-authority checks are not yet connected.",
+    "One-hour candle data is required before hourly risk and trend decisions can be trusted."
+  ];
+
+  const agents: RuntimeAgent[] = [
+    {
+      id: "scanner",
+      name: "Scanner Agent",
+      status: !input.marketDataStale && validPrices > 0 ? "ready" : "waiting_for_data",
+      summary: input.marketDataStale
+        ? "Market data is stale; new candidates must not be acted on."
+        : `Scanning ${input.solana.length} Solana token profiles; ${validPrices} have a usable price.`,
+      metrics: { candidates: input.solana.length, validPrices }
+    },
+    {
+      id: "copy-watch",
+      name: "Copy Activity Agent",
+      status: "waiting_for_data",
+      summary: "Waiting for a public Solana wallet-activity feed. The $100 observed-buy threshold is not treated as an automatic buy."
+    },
+    {
+      id: "holder-watch",
+      name: "Holder Watch Agent",
+      status: "waiting_for_data",
+      summary: "Waiting for token holder distribution data before measuring concentration or crowding."
+    },
+    {
+      id: "liquidity",
+      name: "Liquidity Agent",
+      status: liquidityMeasured > 0 ? "ready" : "waiting_for_data",
+      summary: "Liquidity values are being collected. A minimum-liquidity gate must be configured before orders can pass.",
+      metrics: { tokensWithLiquidityData: liquidityMeasured }
+    },
+    {
+      id: "contract-safety",
+      name: "Contract Safety Agent",
+      status: "waiting_for_data",
+      summary: "Mint/freeze authority and other token safety checks are not connected yet; no token is being labelled safe."
+    },
+    {
+      id: "sizer",
+      name: "Position Sizer Agent",
+      status: "ready",
+      summary: "Paper sizing rules are available: 5% standard and 8% strong signal. The 40% demonstration tier stays disabled.",
+      metrics: { standardPercent: 5, strongSignalPercent: 8, aggressiveTierEnabled: false }
+    },
+    {
+      id: "stop-loss",
+      name: "Exit Monitor Agent",
+      status: "ready",
+      summary: input.openPaperPositions > 0
+        ? "Paper positions are available for stop-loss monitoring."
+        : "Ready; there are no open paper positions yet.",
+      metrics: { openPaperPositions: input.openPaperPositions, demonstratedStopLossPercent: 20 }
+    },
+    {
+      id: "chief-market",
+      name: "Chief Market Agent",
+      status: "waiting_for_data",
+      summary: btc
+        ? "BTC 24-hour change is visible, but the configured risk trigger is hourly; waiting for one-hour candles."
+        : "Waiting for BTC market data and one-hour candles."
+    },
+    {
+      id: "trend",
+      name: "Trend Agent",
+      status: "waiting_for_data",
+      summary: "Waiting for candle history and shorter-interval momentum data; 24-hour change alone is insufficient."
+    },
+    {
+      id: "validator",
+      name: "Signal Validator Agent",
+      status: "blocked",
+      summary: "Paper entries are blocked until freshness, liquidity thresholds, holder distribution and token-safety checks are available."
+    },
+    {
+      id: "paper-execution",
+      name: "Paper Execution Agent",
+      status: "disabled",
+      summary: "The simulator is being built. Real-money execution is not implemented and remains disabled."
+    },
+    {
+      id: "reporting",
+      name: "Reporting Agent",
+      status: input.databaseConfigured ? "ready" : "waiting_for_data",
+      summary: input.databaseConfigured
+        ? "D1 is connected for portfolio, trade and agent-event records."
+        : "Waiting for the D1 database binding."
+    }
+  ];
+
+  if (input.marketDataStale) reasons.unshift("One or more market-data sources are stale.");
+  return { agents, paperEntryGate: "CLOSED", reasons };
+}
