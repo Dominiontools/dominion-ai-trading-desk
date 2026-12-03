@@ -73,18 +73,25 @@ The 52-market cross-exchange scan is analysis-only and does not create
 directional entries. Symbols can be overridden with DOMINION_ARBITRAGE_SYMBOLS;
 otherwise the top liquid USDT pairs refresh hourly.
 
-The paper book writes entry, hold, blocked-entry and exit events to
-`paper_trades.jsonl`. On engine restart it restores realized P/L and any
-unclosed paper position from that journal, so the EXIT agent can continue
-monitoring it. The dashboard exposes paper equity, realized P/L, daily loss,
-open-position status and multi-timeframe strategy status.
+The legacy directional paper book writes entry, hold, blocked-entry and exit events to
+`paper_trades.jsonl`. It remains separate from the active cross-exchange gap strategy and its P/L
+must not be presented as gap-strategy performance.
 
-This is still PAPER_ONLY. The directional strategy is a paper implementation, not a claim of
-profitability or a full implementation of every strategy in the user's
-strategy guide. It uses public REST candles and a single Binance quote, not a
-WebSocket stream. The directional paper strategy watchlist has three default pairs; the
-separate cross-exchange scanner has a dynamic top-52 market universe. The separate arbitrage monitor remains analysis-only;
-an arbitrage price gap is never converted into a one-sided directional trade.
+The dedicated gap paper ledger is implemented in `engine/gap_paper_desk.py` and persists to
+`gap_paper_trades.jsonl`. It simulates paired buy/sell legs, applies each venue's configured taker
+fee and estimated slippage, checks top-of-book size, requires USDT on the buy venue and existing
+base-asset inventory on the sell venue, and prevents replaying the same quote pair. It restores
+balances, marks, realized P/L and executed opportunity IDs after restart. The scanner connects
+qualified opportunities to this ledger. The runtime deliberately starts with
+`AWAITING_VIRTUAL_INVENTORY_SEED`: it does not invent exchange balances or base inventory. An
+operator-facing inventory-seeding control still needs to be added to the Android app before
+simulated fills can run from the phone UI.
+
+The gap simulator assumes both paper legs fill atomically at the observed top of book adjusted by
+the configured slippage estimate. It is a development simulation, not a guarantee of real execution
+or profitability. Bitget and HTX are market-data sources only for now; no two-venue live execution
+is available. Binance Spot Testnet order routing remains disabled. The legacy directional strategy
+is not the active crypto strategy.
 
 ## Remaining integration checklist
 
