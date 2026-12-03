@@ -227,7 +227,7 @@ export default {
       }
       const snapshot = JSON.stringify(body).slice(0, 5000);
       try {
-        const output = await env.AI.run("@cf/meta/llama-3.1-8b-instruct", {
+        const output = await env.AI.run("@cf/zai-org/glm-4.7-flash", {
           messages: [
             {
               role: "system",
@@ -241,7 +241,7 @@ export default {
           max_tokens: 350
         }) as { response?: string };
         return json({
-          model: "@cf/meta/llama-3.1-8b-instruct",
+          model: "@cf/zai-org/glm-4.7-flash",
           advisoryOnly: true,
           tradingAuthority: "none",
           analysis: output.response ?? output
