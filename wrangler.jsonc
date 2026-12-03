@@ -9,7 +9,8 @@
     {
       "binding": "DB",
       "database_name": "dominion-grok-db",
-      "database_id": "4b19054c-4f00-4982-ab76-ef274221381e"
+      "database_id": "4b19054c-4f00-4982-ab76-ef274221381e",
+      "migrations_dir": "./migrations"
     }
   ],
   "kv_namespaces": [
