@@ -360,6 +360,7 @@ export default {
   ): Promise<void> {
     ctx.waitUntil((async () => {
       const lockKey = "system:paper-scan-lock";
+      let acquiredLock = false;
       try {
         if (env.CACHE) {
           const lock = await env.CACHE.get<{ startedAt: number }>(lockKey, "json");
@@ -367,6 +368,7 @@ export default {
           await env.CACHE.put(lockKey, JSON.stringify({ startedAt: Date.now() }), {
             expirationTtl: 60
           });
+          acquiredLock = true;
         }
 
         const [major, solana] = await Promise.all([
@@ -483,7 +485,7 @@ export default {
           ).bind(JSON.stringify({ error: detail })).run();
         }
       } finally {
-        if (env.CACHE) await env.CACHE.delete(lockKey);
+        if (env.CACHE && acquiredLock) await env.CACHE.delete(lockKey);
       }
     })());
   }
