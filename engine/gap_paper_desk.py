@@ -346,8 +346,15 @@ class GapPaperDesk:
                 if not normalized or not self._finite_positive(price):
                     return {"event": "GAP_PAPER_BLOCKED", "reason": "INVALID_MARK_PRICE"}
                 clean[normalized] = float(price)
-            self.mark_prices.update(clean)
-            return self._record("GAP_PAPER_MARKS", mark_prices=clean)
+            changed = {
+                symbol: price for symbol, price in clean.items()
+                if symbol not in self.mark_prices
+                or abs(price - self.mark_prices[symbol]) / self.mark_prices[symbol] >= 0.0001
+            }
+            if not changed:
+                return {"event": "GAP_PAPER_MARKS_UNCHANGED"}
+            self.mark_prices.update(changed)
+            return self._record("GAP_PAPER_MARKS", mark_prices=changed)
 
     def snapshot(self) -> dict:
         with self._lock:
