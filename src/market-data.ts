@@ -126,7 +126,7 @@ async function fetchJson<T>(url: string): Promise<T> {
 }
 
 export async function getMajorMarkets(env: MarketEnv): Promise<CachedPayload<MajorMarket[]>> {
-  return cached(env, "majors:binance", 20, "Binance public market data", async () => {
+  return cached<MajorMarket[]>(env, "majors:binance", 20, "Binance public market data", async () => {
     const symbols = encodeURIComponent(JSON.stringify(["BTCUSDT", "ETHUSDT", "SOLUSDT"]));
     const rows = await fetchJson<BinanceTicker[]>(
       `https://data-api.binance.vision/api/v3/ticker/24hr?symbols=${symbols}`
@@ -152,7 +152,7 @@ function numberOrNull(value: unknown): number | null {
 }
 
 export async function getLatestSolanaTokens(env: MarketEnv): Promise<CachedPayload<SolanaTokenMarket[]>> {
-  return cached(env, "solana:latest-profiles", 60, "DEX Screener public API", async () => {
+  return cached<SolanaTokenMarket[]>(env, "solana:latest-profiles", 60, "DEX Screener public API", async () => {
     const profiles = await fetchJson<DexProfile[]>(
       "https://api.dexscreener.com/token-profiles/latest/v1"
     );
