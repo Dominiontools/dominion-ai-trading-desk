@@ -133,7 +133,8 @@ def make_handler(
                 return
             route = urlsplit(self.path)
             if route.path != "/api/crypto/gap-paper/seed":
-                self._send(404, {"error": "not_found"})
+                self._send(405, {"error": "method_not_allowed",
+                                 "orders_enabled": False})
                 return
             if gap_paper_desk is None:
                 self._send(503, {"error": "gap_paper_unavailable"})
