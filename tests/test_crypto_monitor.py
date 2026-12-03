@@ -6,6 +6,7 @@ import pytest
 
 from engine.crypto_arbitrage import ExchangeQuote
 from engine.crypto_monitor import CryptoPaperMonitor
+from engine.gap_paper_desk import GapPaperDesk
 
 
 class FakeFeeds:
@@ -298,3 +299,56 @@ def test_unverified_fee_venue_is_excluded_without_blocking_verified_pairs(tmp_pa
     assert {item["symbol"] for item in result["opportunities"]} == {"BTCUSDT"}
     assert result["execution_blocked"] is True
     assert result["orders_enabled"] is False
+
+
+def test_multi_market_monitor_reports_gap_paper_waiting_for_explicit_inventory(tmp_path):
+    now = datetime.now(timezone.utc)
+    desk = GapPaperDesk(journal=tmp_path / "gap.jsonl", clock=lambda: now)
+    monitor = CryptoPaperMonitor(
+        FakeBatchFeeds(make_multi_quotes(now)),
+        decision_log=tmp_path / "decisions.jsonl",
+        costs_by_exchange=FEES,
+        clock=lambda: now,
+        gap_paper_desk=desk,
+    )
+    result = monitor.poll_many_once(["BTCUSDT", "ETHUSDT"])
+    assert result["opportunities_count"] >= 1
+    assert result["gap_paper_status"] == "AWAITING_INVENTORY_SEED"
+    assert result["gap_paper_trading"]["status"] == "AWAITING_VIRTUAL_INVENTORY_SEED"
+    assert result["gap_paper_events"] == []
+    assert result["orders_enabled"] is False
+
+
+def test_multi_market_monitor_simulates_gap_fill_only_after_inventory_seed(tmp_path):
+    now = datetime.now(timezone.utc)
+    desk = GapPaperDesk(
+        journal=tmp_path / "gap.jsonl",
+        clock=lambda: now,
+        min_net_edge_bps=10,
+        estimated_slippage_bps=2,
+    )
+    seeded = desk.seed_inventory(
+        {
+            "Binance": {"quote_asset": "USDT", "quote_balance": 10.0,
+                        "base_balances": {"BTCUSDT": 0.0}},
+            "Bitget": {"quote_asset": "USDT", "quote_balance": 0.0,
+                       "base_balances": {"BTCUSDT": 0.1}},
+            "HTX": {"quote_asset": "USDT", "quote_balance": 0.0,
+                    "base_balances": {"ETHUSDT": 0.1}},
+        },
+        mark_prices={"BTCUSDT": 100.0, "ETHUSDT": 200.0},
+    )
+    assert seeded["event"] == "GAP_PAPER_SEEDED"
+    monitor = CryptoPaperMonitor(
+        FakeBatchFeeds(make_multi_quotes(now)),
+        decision_log=tmp_path / "decisions.jsonl",
+        costs_by_exchange=FEES,
+        clock=lambda: now,
+        gap_paper_desk=desk,
+    )
+    result = monitor.poll_many_once(["BTCUSDT", "ETHUSDT"])
+    assert result["gap_paper_status"] == "SIMULATED"
+    fills = [event for event in result["gap_paper_events"] if event.get("event") == "GAP_PAPER_FILL"]
+    assert fills
+    assert result["gap_paper_trading"]["realized_pnl"] > 0
+    assert result["gap_paper_trading"]["orders_enabled"] is False
