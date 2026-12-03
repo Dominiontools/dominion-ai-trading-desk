@@ -13,6 +13,7 @@ import {
   getLatestSolanaTokens,
   getMajorMarkets,
   getMarketDataStatus,
+  getSolanaTokenPrices,
   getSolanaTokenSafety
 } from "./market-data";
 
@@ -398,9 +399,21 @@ export default {
 
         if (env.DB) {
           const existingTrades = await readPaperTrades(env.DB, 250);
-          for (const trade of existingTrades.filter((item) => item.status === "OPEN")) {
+          const openTrades = existingTrades.filter((item) => item.status === "OPEN");
+          const openAddresses = openTrades
+            .map((trade) => trade.token_address)
+            .filter((address): address is string => Boolean(address));
+          let openTokenPrices: Record<string, number> = {};
+          try {
+            const prices = await getSolanaTokenPrices(env, openAddresses);
+            if (!prices.stale) openTokenPrices = prices.data;
+          } catch {
+            // Do not trigger exits from missing or stale prices.
+          }
+          for (const trade of openTrades) {
             const currentPrice = trade.chain === "solana"
-              ? solana.data.find((token) => token.address === trade.token_address)?.priceUsd ?? null
+              ? openTokenPrices[trade.token_address ?? ""] ??
+                (!solana.stale ? solana.data.find((token) => token.address === trade.token_address)?.priceUsd ?? null : null)
               : major.data.find((market) => market.symbol === trade.symbol)?.priceUsd ?? null;
             if (currentPrice !== null && stopLossTriggered(
               trade.entry_price,
