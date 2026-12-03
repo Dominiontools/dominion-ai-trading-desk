@@ -22,7 +22,6 @@ interface TradingEngineBridge {
 const TradingEngine = registerPlugin<TradingEngineBridge>("TradingEngine");
 
 
-type Market = "Crypto";
 const agents = [
   ["SCANNER", "Market discovery", "Watching configured symbols", Radar],
   ["RISK", "Pre-trade protection", "Awaiting candidate setup", ShieldCheck],
@@ -42,7 +41,6 @@ const watch = [
 
 export default function App() {
   const [activeView, setActiveView] = useState<"overview" | "settings">("overview");
-  const [market] = useState<Market>("Crypto");
   const filtered = useMemo(() => watch.filter(x => x.group === "Crypto"), []);
   const jumpTo = (id: string) => { setActiveView("overview"); window.setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" }), 80); };
 
