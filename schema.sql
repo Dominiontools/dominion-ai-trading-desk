@@ -1,0 +1,39 @@
+-- Dominion Grok initial D1 schema. Paper trades only.
+CREATE TABLE IF NOT EXISTS paper_portfolio (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  starting_balance REAL NOT NULL DEFAULT 20.00,
+  cash_balance REAL NOT NULL DEFAULT 20.00,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+INSERT OR IGNORE INTO paper_portfolio (id, starting_balance, cash_balance)
+VALUES (1, 20.00, 20.00);
+
+CREATE TABLE IF NOT EXISTS paper_trades (
+  id TEXT PRIMARY KEY,
+  symbol TEXT NOT NULL,
+  chain TEXT NOT NULL,
+  side TEXT NOT NULL CHECK (side IN ('BUY', 'SELL')),
+  quantity REAL NOT NULL,
+  entry_price REAL NOT NULL,
+  exit_price REAL,
+  fees_usd REAL NOT NULL DEFAULT 0,
+  slippage_usd REAL NOT NULL DEFAULT 0,
+  status TEXT NOT NULL CHECK (status IN ('OPEN', 'CLOSED', 'REJECTED')),
+  strategy_reason TEXT,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  closed_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS agent_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  agent_id TEXT NOT NULL,
+  event_type TEXT NOT NULL,
+  symbol TEXT,
+  decision TEXT,
+  details_json TEXT,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_paper_trades_status ON paper_trades(status);
+CREATE INDEX IF NOT EXISTS idx_agent_events_created ON agent_events(created_at);
