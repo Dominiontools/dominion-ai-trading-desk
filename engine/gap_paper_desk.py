@@ -122,7 +122,12 @@ class GapPaperDesk:
             self.starting_equity = float(seed["starting_equity"])
             self.seeded = True
             for row in rows:
-                if row.get("event") == "GAP_PAPER_FILL":
+                if row.get("event") == "GAP_PAPER_MARKS":
+                    marks = row.get("mark_prices", {})
+                    if not isinstance(marks, dict):
+                        raise ValueError("Gap paper mark update is malformed.")
+                    self.mark_prices.update({str(k): float(v) for k, v in marks.items()})
+                elif row.get("event") == "GAP_PAPER_FILL":
                     self.balances = row["balances_after"]
                     self.mark_prices.update({str(k): float(v) for k, v in row.get("mark_prices", {}).items()})
                     self.realized_pnl += float(row["net_pnl"])
@@ -326,6 +331,24 @@ class GapPaperDesk:
                 equity=self.snapshot()["equity"],
             )
 
+    def update_mark_prices(self, mark_prices: dict[str, float]) -> dict:
+        """Persist fresh market marks without changing balances or recording a fill."""
+        with self._lock:
+            if self.journal_invalid:
+                return {"event": "GAP_PAPER_BLOCKED", "reason": "JOURNAL_INVALID"}
+            if not self.seeded:
+                return {"event": "GAP_PAPER_BLOCKED", "reason": "INVENTORY_NOT_SEEDED"}
+            if not isinstance(mark_prices, dict) or not mark_prices:
+                return {"event": "GAP_PAPER_BLOCKED", "reason": "INVALID_MARK_PRICES"}
+            clean = {}
+            for symbol, price in mark_prices.items():
+                normalized = str(symbol).upper().replace("/", "").replace("-", "")
+                if not normalized or not self._finite_positive(price):
+                    return {"event": "GAP_PAPER_BLOCKED", "reason": "INVALID_MARK_PRICE"}
+                clean[normalized] = float(price)
+            self.mark_prices.update(clean)
+            return self._record("GAP_PAPER_MARKS", mark_prices=clean)
+
     def snapshot(self) -> dict:
         with self._lock:
             self._roll_day()
@@ -345,6 +368,7 @@ class GapPaperDesk:
                 "starting_equity": round(self.starting_equity, 10),
                 "equity": round(equity, 10),
                 "realized_pnl": round(self.realized_pnl, 10),
+                "unrealized_pnl": round(equity - self.starting_equity - self.realized_pnl, 10) if self.seeded else 0.0,
                 "daily_realized_pnl": round(self.daily_realized_pnl, 10),
                 "daily_loss_limit_pct": self.max_daily_loss_pct,
                 "inventory": self.balances,
