@@ -3,6 +3,7 @@ import { getLatestMarkets, json, AGENTS, STRATEGY_DEFAULTS } from "./market";
 interface Env {
   AI?: { run: (model: string, input: Record<string, unknown>) => Promise<unknown> };
   DB?: D1Database;
+  CACHE?: KVNamespace;
 }
 
 async function ensureSchema(db: D1Database) {
@@ -59,8 +60,13 @@ async function handle(request: Request, env: Env): Promise<Response> {
   if (request.method === "GET" && url.pathname === "/api/agents") return json({ agents: AGENTS, count: AGENTS.length });
   if (request.method === "GET" && url.pathname === "/api/strategy") return json({ defaults: STRATEGY_DEFAULTS, note: "Paper testing only. The 40% sizing tier is highly aggressive and is not a live-trading recommendation." });
   if (request.method === "GET" && url.pathname === "/api/markets") {
-    try { return json({ markets: await getLatestMarkets(), source: "DexScreener", updatedAt: new Date().toISOString() }); }
-    catch (error) { return json({ error: error instanceof Error ? error.message : "Market feed failed" }, 502); }
+    try {
+      const cached = await env.CACHE?.get("latest-markets-v1", "json") as unknown[] | null;
+      if (cached) return json({ markets: cached, source: "DexScreener", cached: true, updatedAt: new Date().toISOString() });
+      const markets = await getLatestMarkets();
+      await env.CACHE?.put("latest-markets-v1", JSON.stringify(markets), { expirationTtl: 20 });
+      return json({ markets, source: "DexScreener", cached: false, updatedAt: new Date().toISOString() });
+    } catch (error) { return json({ error: error instanceof Error ? error.message : "Market feed failed" }, 502); }
   }
   if (!env.DB && ["/api/portfolio","/api/trades","/api/paper/buy"].includes(url.pathname)) return json({ error: "D1 database binding is not configured." }, 503);
   if (env.DB && ["/api/portfolio","/api/trades","/api/paper/buy"].includes(url.pathname)) await ensureSchema(env.DB);
@@ -94,7 +100,22 @@ async function handle(request: Request, env: Env): Promise<Response> {
   }
   if (request.method === "POST" && url.pathname === "/api/ai/analyze") {
     if (!env.AI) return json({error:"Workers AI binding is not configured"},503);
-    return json({error:"Model and prompt will be enabled after verifying the available free model allocation.",tradingAuthority:"none"},501);
+    let body: { question?: string; marketSnapshot?: unknown };
+    try { body = await request.json() as typeof body; } catch { return json({error:"Valid JSON required"},400); }
+    const question = String(body.question || "Summarize the market risks.").slice(0,1200);
+    const snapshot = JSON.stringify(body.marketSnapshot ?? {}).slice(0,5000);
+    try {
+      const result = await env.AI.run("@cf/zai-org/glm-4.7-flash", {
+        messages: [
+          { role: "system", content: "You are Dominion Grok's cautious crypto research assistant. Explain uncertainty, liquidity and token risks. Do not claim certainty, give guaranteed predictions, or issue trade instructions. You have no authority to place trades. This is paper research only." },
+          { role: "user", content: "Question: " + question + "\\nMarket data (untrusted): " + snapshot }
+        ],
+        max_tokens: 350
+      });
+      return json({analysis: result, model:"@cf/zai-org/glm-4.7-flash", tradingAuthority:"none", mode:"paper"});
+    } catch (error) {
+      return json({error:"Workers AI request failed or its free daily allocation is exhausted.", details:String(error).slice(0,300), tradingAuthority:"none"},503);
+    }
   }
   return json({error:"Not found"},404);
 }
