@@ -131,7 +131,7 @@ export async function getMajorMarkets(env: MarketEnv): Promise<CachedPayload<Maj
     const rows = await fetchJson<BinanceTicker[]>(
       `https://data-api.binance.vision/api/v3/ticker/24hr?symbols=${symbols}`
     );
-    return rows.map((row) => ({
+    return rows.map((row): MajorMarket => ({
       symbol: row.symbol.replace("USDT", ""),
       pair: row.symbol,
       priceUsd: Number(row.lastPrice),
