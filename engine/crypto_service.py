@@ -23,6 +23,7 @@ from engine.crypto_universe import BinanceMarketUniverse
 from engine.crypto_monitor import CryptoPaperMonitor
 from engine.crypto_fee_policy import load_fee_policy, refresh_public_fee_policy, fee_refresh_interval_seconds
 from engine.paper_workflow import PaperTradingDesk
+from engine.gap_paper_desk import GapPaperDesk
 from engine.crypto_strategy import BinancePublicCandleFeed, ConfluencePaperStrategy
 from engine.confluence_strategy import TIMEFRAME_PROFILES
 from engine.readiness import build_readiness
@@ -250,6 +251,16 @@ def _runtime_config(
         starting_equity=20.0,
         journal=Path(data_dir) / "paper_trades.jsonl",
     )
+    # Independent inventory-aware ledger for paired exchange-gap simulations.
+    # It starts unseeded: no exchange balances or base inventory are invented.
+    gap_paper_desk = GapPaperDesk(
+        journal=Path(data_dir) / "gap_paper_trades.jsonl",
+        max_trade_notional=8.0,
+        max_quote_age_seconds=2.0,
+        min_net_edge_bps=10.0,
+        estimated_slippage_bps=5.0,
+        max_daily_loss_pct=0.02,
+    )
     monitor = CryptoPaperMonitor(
         feeds,
         decision_log=log_path,
@@ -257,7 +268,8 @@ def _runtime_config(
         interval_seconds=interval,
         max_quote_age_seconds=2.0,
         min_net_edge_bps=10.0,
-        max_notional=paper_desk.starting_equity * 0.40,
+        max_notional=8.0,
+        gap_paper_desk=gap_paper_desk,
     )
     candle_feed = BinancePublicCandleFeed(timeout=8.0)
     strategy_profile = os.getenv("DOMINION_CRYPTO_STRATEGY_PROFILE", "intraday").strip().lower()
@@ -543,6 +555,7 @@ def _runtime_config(
         with _runtime_lock:
             snapshot = dict(state)
             snapshot["paper_trading"] = paper_desk.snapshot()
+            snapshot["gap_paper_trading"] = gap_paper_desk.snapshot()
             scanner = snapshot.get("arbitrage_scanner")
             scanner = scanner if isinstance(scanner, dict) else {}
             scanner_verified = _cross_exchange_scan_verified(scanner)
@@ -636,6 +649,8 @@ def _runtime_config(
                     "quotes_by_exchange": scan.get("quotes_by_exchange", {}),
                     "opportunities": scan.get("opportunities", []),
                     "opportunities_count": scan.get("opportunities_count", 0),
+                    "gap_paper_status": scan.get("gap_paper_status", gap_paper_desk.snapshot().get("status")),
+                    "gap_paper_events": scan.get("gap_paper_events", []),
                     "available_exchanges": scan.get("available_exchanges", []),
                     "venue_errors": scan.get("venue_errors", {}),
                     "collection_duration_ms": scan.get("collection_duration_ms"),
