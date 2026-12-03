@@ -219,6 +219,15 @@ export default {
 
     if (request.method === "POST" && url.pathname === "/api/ai/analyze") {
       if (!env.AI) return json({ error: "Workers AI binding is not configured." }, 503);
+      const contentLength = Number(request.headers.get("content-length") ?? "0");
+      if (contentLength > 6000) return json({ error: "Analysis request is too large." }, 413);
+      if (env.CACHE) {
+        const clientIp = request.headers.get("CF-Connecting-IP") ?? "unknown";
+        const rateKey = `ai-rate:v1:${clientIp}`;
+        const used = await env.CACHE.get<number>(rateKey, "json") ?? 0;
+        if (used >= 5) return json({ error: "AI analysis rate limit reached. Try again later." }, 429);
+        await env.CACHE.put(rateKey, JSON.stringify(used + 1), { expirationTtl: 3600 });
+      }
       let body: Record<string, unknown>;
       try {
         body = await request.json() as Record<string, unknown>;
