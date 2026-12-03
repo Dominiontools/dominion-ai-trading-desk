@@ -6,6 +6,7 @@ import urllib.request
 import pytest
 
 from engine.crypto_api import create_server
+from engine.gap_paper_desk import GapPaperDesk
 
 
 @pytest.fixture
@@ -19,6 +20,7 @@ def api_server(tmp_path):
     server = create_server(
         log,
         status_provider=lambda: {"engine": "running", "exchange_count": 3},
+        gap_paper_desk=GapPaperDesk(),
         port=0,
     )
     thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -83,7 +85,7 @@ def test_allowed_app_origin_receives_cors_header(api_server):
     )
     with urllib.request.urlopen(request, timeout=2) as response:
         assert response.headers.get("Access-Control-Allow-Origin") == "https://localhost"
-        assert response.headers.get("Access-Control-Allow-Methods") == "GET, OPTIONS"
+        assert response.headers.get("Access-Control-Allow-Methods") == "GET, POST, OPTIONS"
 
 
 def test_unapproved_origin_is_rejected(api_server):
@@ -143,3 +145,67 @@ def test_read_only_api_reports_explicit_testnet_mode_without_adding_order_routes
         server.shutdown()
         server.server_close()
         thread.join(timeout=2)
+
+
+def test_gap_paper_inventory_seed_endpoint_creates_virtual_wallets(api_server):
+    payload = {
+        "balances": {
+            "Binance": {"quote_asset": "USDT", "quote_balance": 10,
+                        "base_balances": {"BTCUSDT": 0}},
+            "Bitget": {"quote_asset": "USDT", "quote_balance": 0,
+                       "base_balances": {"BTCUSDT": 0.1}},
+        },
+        "mark_prices": {"BTCUSDT": 100},
+    }
+    request = urllib.request.Request(
+        api_server + "/api/crypto/gap-paper/seed",
+        data=json.dumps(payload).encode(),
+        headers={"Content-Type": "application/json", "Origin": "https://localhost"},
+        method="POST",
+    )
+    with urllib.request.urlopen(request, timeout=2) as response:
+        body = json.loads(response.read())
+        assert response.status == 200
+        assert body["event"] == "GAP_PAPER_SEEDED"
+        assert body["starting_equity"] == 20
+        assert body["orders_enabled"] is False
+
+
+def test_gap_paper_inventory_seed_is_one_time_only(api_server):
+    payload = {
+        "balances": {
+            "Binance": {"quote_asset": "USDT", "quote_balance": 10,
+                        "base_balances": {"BTCUSDT": 0}},
+            "Bitget": {"quote_asset": "USDT", "quote_balance": 0,
+                       "base_balances": {"BTCUSDT": 0.1}},
+        },
+        "mark_prices": {"BTCUSDT": 100},
+    }
+    def submit():
+        request = urllib.request.Request(
+            api_server + "/api/crypto/gap-paper/seed",
+            data=json.dumps(payload).encode(),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=2) as response:
+                return response.status, json.loads(response.read())
+        except urllib.error.HTTPError as error:
+            return error.code, json.loads(error.read())
+    assert submit()[0] == 200
+    status, body = submit()
+    assert status == 409
+    assert body["reason"] == "ALREADY_SEEDED"
+
+
+def test_gap_paper_seed_rejects_unapproved_origin(api_server):
+    request = urllib.request.Request(
+        api_server + "/api/crypto/gap-paper/seed",
+        data=b'{"balances":{},"mark_prices":{}}',
+        headers={"Origin": "https://example.com"},
+        method="POST",
+    )
+    with pytest.raises(urllib.error.HTTPError) as exc:
+        urllib.request.urlopen(request, timeout=2)
+    assert exc.value.code == 403
