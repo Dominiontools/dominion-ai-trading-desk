@@ -20,6 +20,7 @@ interface Env {
   AI?: { run: (model: string, input: Record<string, unknown>) => Promise<unknown> };
   DB?: D1Database;
   CACHE?: KVNamespace;
+  ASSETS?: Fetcher;
 }
 
 const json = (data: unknown, status = 200) =>
@@ -48,11 +49,12 @@ export default {
     }
 
     if (request.method === "GET" && url.pathname === "/") {
+      if (env.ASSETS) return env.ASSETS.fetch(request);
       return json({
         name: "Dominion Grok",
-        status: "market_data_integration",
+        status: "dashboard_asset_binding_missing",
         mode: "paper_trading_only",
-        message: "Market data adapters are connected. Trading remains simulated only."
+        message: "The backend is online, but the dashboard asset binding is not configured."
       });
     }
 
@@ -342,6 +344,10 @@ export default {
           tradingAuthority: "none"
         }, 503);
       }
+    }
+
+    if (env.ASSETS && request.method === "GET" && !url.pathname.startsWith("/api/")) {
+      return env.ASSETS.fetch(request);
     }
 
     return json({ error: "Not found" }, 404);
