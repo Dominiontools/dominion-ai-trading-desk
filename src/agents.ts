@@ -10,10 +10,10 @@ export interface AgentDefinition {
 
 export const AGENTS: AgentDefinition[] = [
   { id: "scanner", name: "Scanner Agent", responsibility: "Find candidate markets and tokens from approved public market-data feeds.", mode: "rules", status: "waiting_for_data" },
-  { id: "copy-watch", name: "Copy Activity Agent", responsibility: "Observe public wallet activity; flag buys meeting the demonstration's $100 threshold for review, never blindly copy.", mode: "rules", status: "waiting_for_data" },
+  { id: "copy-watch", name: "Copy Activity Agent", responsibility: "Observe public wallet activity; flag buys meeting the $100 threshold for review, never blindly copy.", mode: "rules", status: "waiting_for_data" },
   { id: "holder-watch", name: "Holder Watch Agent", responsibility: "Evaluate holder concentration and distribution warnings.", mode: "rules", status: "waiting_for_data" },
   { id: "liquidity", name: "Liquidity Agent", responsibility: "Check liquidity depth, volume and estimated slippage.", mode: "rules", status: "waiting_for_data" },
-  { id: "contract-safety", name: "Contract Safety Agent", responsibility: "Check available token permissions and known risk signals; never claim a token is guaranteed safe.", mode: "rules", status: "waiting_for_data" },
+  { id: "contract-safety", name: "Contract Safety Agent", responsibility: "Check token permissions and known risk signals; never claim a token is guaranteed safe.", mode: "rules", status: "waiting_for_data" },
   { id: "sizer", name: "Position Sizer Agent", responsibility: "Calculate paper position sizes under configurable strategy limits.", mode: "rules", status: "ready" },
   { id: "stop-loss", name: "Exit Monitor Agent", responsibility: "Monitor simulated positions against configured stop and take-profit rules.", mode: "rules", status: "ready" },
   { id: "chief-market", name: "Chief Market Agent", responsibility: "Apply broad-market risk controls, including the demonstrated BTC 2.5% hourly-drop trigger.", mode: "rules", status: "waiting_for_data" },
@@ -28,9 +28,11 @@ export const STRATEGY_DEFAULTS = {
   standardPositionPercent: 5,
   strongSignalPositionPercent: 8,
   aggressivePositionPercent: 40,
+  aggressivePositionEnabled: false,
   demonstratedStopLossPercent: 20,
   btcHourlyDropTriggerPercent: 2.5,
   paperTradingOnly: true,
-  // The source demonstration's market-cap threshold was not confirmed.
-  marketCapRestrictionUsd: null as number | null
+  // The original market-cap and minimum-liquidity thresholds were not confirmed.
+  marketCapRestrictionUsd: null as number | null,
+  minimumLiquidityUsd: null as number | null
 };
