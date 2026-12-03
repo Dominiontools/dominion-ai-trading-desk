@@ -18,6 +18,12 @@
       "id": "0f6feff28725495e99aef1bb48928caa"
     }
   ],
-  "triggers": { "crons": ["*/5 * * * *"] },
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS"
+  },
+  "triggers": {
+    "crons": ["*/5 * * * *"]
+  },
   "observability": { "enabled": true }
 }
