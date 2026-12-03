@@ -380,6 +380,8 @@ class GapPaperDesk:
                 "daily_loss_limit_pct": self.max_daily_loss_pct,
                 "inventory": self.balances,
                 "mark_prices": self.mark_prices,
-                "recent_trades": self.trades[-20:],
+                "recent_trades": [
+                    row for row in self.trades if row.get("event") == "GAP_PAPER_FILL"
+                ][-20:],
                 "executed_opportunity_count": len(self.executed_keys),
             }
