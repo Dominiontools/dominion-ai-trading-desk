@@ -50,12 +50,13 @@ export function evaluateSolanaCandidates(
     const strongMomentum =
       (token.change1hPercent ?? 0) >= 5 &&
       (token.change5mPercent ?? 0) >= 2;
+    const positionPercent: 5 | 8 = strongMomentum ? 8 : 5;
 
     return {
       token,
       safety,
       validation,
-      positionPercent: strongMomentum ? 8 : 5
+      positionPercent
     };
   }).filter((candidate): candidate is ValidatedCandidate => candidate !== null);
 }
