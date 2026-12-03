@@ -32,6 +32,7 @@ def _read_decisions(path: Path, limit: int) -> list[dict]:
 def make_handler(
     decision_log: str | Path,
     status_provider: Callable[[], dict] | None = None,
+    gap_paper_desk=None,
 ):
     log_path = Path(decision_log)
     get_status = status_provider or (lambda: {
@@ -50,7 +51,7 @@ def make_handler(
             if origin in self._allowed_origins:
                 self.send_header("Access-Control-Allow-Origin", origin)
                 self.send_header("Vary", "Origin")
-                self.send_header("Access-Control-Allow-Methods", "GET, OPTIONS")
+                self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
                 self.send_header("Access-Control-Allow-Headers", "Content-Type")
 
         def _send(self, status: int, payload: dict) -> None:
@@ -126,8 +127,35 @@ def make_handler(
             self._send(404, {"error": "not_found"})
 
         def do_POST(self) -> None:  # noqa: N802
-            self._send(405, {"error": "method_not_allowed",
-                             "read_only": True, "orders_enabled": False})
+            origin = self.headers.get("Origin")
+            if origin and origin not in self._allowed_origins:
+                self._send(403, {"error": "origin_not_allowed"})
+                return
+            route = urlsplit(self.path)
+            if route.path != "/api/crypto/gap-paper/seed":
+                self._send(404, {"error": "not_found"})
+                return
+            if gap_paper_desk is None:
+                self._send(503, {"error": "gap_paper_unavailable"})
+                return
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if length <= 0 or length > 16384:
+                    self._send(413, {"error": "invalid_request_size"})
+                    return
+                payload = json.loads(self.rfile.read(length).decode("utf-8"))
+                if not isinstance(payload, dict) or set(payload) != {"balances", "mark_prices"}:
+                    self._send(400, {"error": "expected_balances_and_mark_prices"})
+                    return
+                result = gap_paper_desk.seed_inventory(
+                    payload["balances"], mark_prices=payload["mark_prices"]
+                )
+                status = 200 if result.get("event") == "GAP_PAPER_SEEDED" else 409
+                self._send(status, {**result, "orders_enabled": False})
+            except (ValueError, TypeError, UnicodeDecodeError, json.JSONDecodeError):
+                self._send(400, {"error": "invalid_seed_payload", "orders_enabled": False})
+            except Exception:
+                self._send(503, {"error": "gap_paper_seed_failed", "orders_enabled": False})
 
         def do_PUT(self) -> None:  # noqa: N802
             self._send(405, {"error": "method_not_allowed",
@@ -148,6 +176,7 @@ def create_server(
     decision_log: str | Path,
     *,
     status_provider: Callable[[], dict] | None = None,
+    gap_paper_desk=None,
     host: str = "127.0.0.1",
     port: int = 8766,
 ) -> ThreadingHTTPServer:
@@ -156,5 +185,5 @@ def create_server(
     if not 0 <= port <= 65535:
         raise ValueError("Port must be between 0 and 65535.")
     return ThreadingHTTPServer(
-        (host, port), make_handler(decision_log, status_provider)
+        (host, port), make_handler(decision_log, status_provider, gap_paper_desk)
     )
