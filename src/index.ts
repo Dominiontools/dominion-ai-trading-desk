@@ -218,18 +218,41 @@ export default {
     }
 
     if (request.method === "POST" && url.pathname === "/api/ai/analyze") {
-      if (!env.AI) return json({ error: "Workers AI binding is not configured yet." }, 503);
+      if (!env.AI) return json({ error: "Workers AI binding is not configured." }, 503);
       let body: Record<string, unknown>;
       try {
         body = await request.json() as Record<string, unknown>;
       } catch {
         return json({ error: "Request body must be valid JSON." }, 400);
       }
-      return json({
-        error: "AI model selection and prompt are intentionally pending a verified free-tier model choice.",
-        receivedFields: Object.keys(body),
-        tradingAuthority: "none"
-      }, 501);
+      const snapshot = JSON.stringify(body).slice(0, 5000);
+      try {
+        const output = await env.AI.run("@cf/meta/llama-3.1-8b-instruct", {
+          messages: [
+            {
+              role: "system",
+              content: "You are Dominion Grok's advisory market analyst. Analyse only the supplied market snapshot. State uncertainty and missing evidence. Never invent prices, wallet activity, holder data, contract safety or performance. Never instruct or claim that a trade has been executed. The deterministic risk validator, not you, controls paper-entry approval. Return a concise summary with risks and missing checks."
+            },
+            {
+              role: "user",
+              content: snapshot
+            }
+          ],
+          max_tokens: 350
+        }) as { response?: string };
+        return json({
+          model: "@cf/meta/llama-3.1-8b-instruct",
+          advisoryOnly: true,
+          tradingAuthority: "none",
+          analysis: output.response ?? output
+        });
+      } catch (error) {
+        return json({
+          error: "Workers AI analysis failed or its free daily allowance may be exhausted.",
+          detail: error instanceof Error ? error.message : "Unknown AI error",
+          tradingAuthority: "none"
+        }, 503);
+      }
     }
 
     return json({ error: "Not found" }, 404);
