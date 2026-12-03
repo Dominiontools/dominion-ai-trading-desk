@@ -369,6 +369,52 @@ export async function getSolanaTokenSafety(
   );
 }
 
+
+interface GeckoSimplePriceResponse {
+  data?: {
+    attributes?: {
+      token_prices?: Record<string, string>;
+    };
+  };
+}
+
+export async function getSolanaTokenPrices(
+  env: MarketEnv,
+  addresses: string[]
+): Promise<CachedPayload<Record<string, number>>> {
+  const unique = Array.from(new Set(addresses)).filter((address) =>
+    /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address)
+  ).slice(0, 30).sort();
+  if (unique.length === 0) {
+    return {
+      data: {},
+      cachedAt: new Date().toISOString(),
+      stale: false,
+      source: "GeckoTerminal public DEX API"
+    };
+  }
+  return cached<Record<string, number>>(
+    env,
+    `solana:prices:${unique.join(",")}`,
+    60,
+    "GeckoTerminal public DEX API",
+    async () => {
+      const response = await fetchJson<GeckoSimplePriceResponse>(
+        `https://api.geckoterminal.com/api/v2/simple/networks/solana/token_price/${unique.join(",")}`,
+        { accept: "application/json;version=20230203" }
+      );
+      const prices = response.data?.attributes?.token_prices ?? {};
+      return Object.fromEntries(
+        Object.entries(prices)
+          .map(([address, value]) => [address, Number(value)])
+          .filter((entry): entry is [string, number] =>
+            Number.isFinite(entry[1]) && entry[1] > 0
+          )
+      );
+    }
+  );
+}
+
 export function getMarketDataStatus(
   major: CachedPayload<MajorMarket[]>,
   solana: CachedPayload<SolanaTokenMarket[]>
