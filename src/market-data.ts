@@ -94,6 +94,10 @@ async function cached<T>(
     ? await env.CACHE.get<{ data: T; cachedAt: string }>(cacheKey, "json")
     : null;
 
+  if (previous && Date.now() - Date.parse(previous.cachedAt) < ttlSeconds * 1000) {
+    return { data: previous.data, cachedAt: previous.cachedAt, stale: false, source };
+  }
+
   try {
     const data = await load();
     const cachedAt = new Date().toISOString();
@@ -127,11 +131,6 @@ export async function getMajorMarkets(env: MarketEnv): Promise<CachedPayload<Maj
     const rows = await fetchJson<BinanceTicker[]>(
       `https://data-api.binance.vision/api/v3/ticker/24hr?symbols=${symbols}`
     );
-    const names: Record<string, string> = {
-      BTCUSDT: "Bitcoin",
-      ETHUSDT: "Ethereum",
-      SOLUSDT: "Solana"
-    };
     return rows.map((row) => ({
       symbol: row.symbol.replace("USDT", ""),
       pair: row.symbol,
@@ -170,15 +169,14 @@ export async function getLatestSolanaTokens(env: MarketEnv): Promise<CachedPaylo
 
     if (addresses.length === 0) return [];
 
-    const [pairs, profileRows] = await Promise.all([
+    const [pairs] = await Promise.all([
       fetchJson<DexPair[]>(
         `https://api.dexscreener.com/tokens/v1/solana/${addresses.map(encodeURIComponent).join(",")}`
-      ),
-      Promise.resolve(profiles)
+      )
     ]);
 
     const profileByAddress = new Map(
-      profileRows
+      profiles
         .filter((profile) => profile.chainId?.toLowerCase() === "solana" && profile.tokenAddress)
         .map((profile) => [profile.tokenAddress as string, profile])
     );
