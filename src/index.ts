@@ -71,6 +71,14 @@ export default {
         ]);
         const major = majorResult.status === "fulfilled" ? majorResult.value : null;
         const solana = solanaResult.status === "fulfilled" ? solanaResult.value : null;
+        const safetyResults = await Promise.allSettled(
+          (solana?.data ?? []).slice(0, 3).map((token) => getSolanaTokenSafety(env, token.address))
+        );
+        const safetyChecks = safetyResults
+          .filter((result): result is PromiseFulfilledResult<Awaited<ReturnType<typeof getSolanaTokenSafety>>> =>
+            result.status === "fulfilled"
+          )
+          .map((result) => result.value.data);
         let openPaperPositions = 0;
         if (env.DB) {
           const row = await env.DB.prepare(
@@ -95,9 +103,11 @@ export default {
             solana: solana?.data ?? [],
             marketDataStale: !marketStatus.ok,
             databaseConfigured: Boolean(env.DB),
-            openPaperPositions
+            openPaperPositions,
+            safetyChecks
           }),
-          marketStatus
+          marketStatus,
+          safetyChecks
         });
       } catch (error) {
         return json({
@@ -201,6 +211,25 @@ export default {
         return json({
           error: "Solana token discovery is temporarily unavailable.",
           detail: error instanceof Error ? error.message : "Unknown market-data error"
+        }, 502);
+      }
+    }
+
+
+    if (request.method === "GET" && url.pathname === "/api/markets/solana/safety") {
+      const address = url.searchParams.get("address") ?? "";
+      try {
+        const result = await getSolanaTokenSafety(env, address);
+        return json({
+          source: result.source,
+          checkedAt: result.cachedAt,
+          stale: result.stale,
+          safety: result.data
+        });
+      } catch (error) {
+        return json({
+          error: "Solana token safety report is temporarily unavailable.",
+          detail: error instanceof Error ? error.message : "Unknown safety report error"
         }, 502);
       }
     }
