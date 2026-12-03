@@ -637,6 +637,7 @@ function CryptoMonitorPanel({ settingsOnly = false }: { settingsOnly?: boolean }
         <div><small>VIRTUAL STARTING EQUITY</small><b>{gapPaperTrading?.seeded === true ? "$" + String(gapPaperTrading.starting_equity) : "Not seeded"}</b></div>
         <div><small>MARKED EQUITY</small><b>{gapPaperTrading?.seeded === true ? "$" + String(gapPaperTrading.equity) : "—"}</b></div>
         <div><small>REALIZED GAP P/L</small><b>{gapPaperTrading?.seeded === true ? "$" + String(gapPaperTrading.realized_pnl) : "—"}</b></div>
+        <div><small>UNREALIZED MARK-TO-MARKET P/L</small><b>{gapPaperTrading?.seeded === true ? "$" + String(gapPaperTrading.unrealized_pnl ?? 0) : "—"}</b></div>
         <div><small>SIMULATED TWO-LEG FILLS</small><b>{String(gapPaperTrading?.executed_opportunity_count ?? 0)}</b></div>
         <div><small>INVENTORY</small><b>{gapPaperTrading?.seeded === true ? "Configured per venue" : "Awaiting virtual inventory"}</b></div>
         <div><small>EXECUTION MODE</small><b>PAPER ONLY · NO ORDERS</b></div>
