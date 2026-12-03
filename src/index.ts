@@ -151,6 +151,7 @@ export default {
       return json({
         rules: RISK_RULES,
         entryGate: "VALIDATOR_GATED",
+        simulationCosts: { feePercentPerSide: 0.10, slippagePercentPerSide: 0.20 },
         note: "Paper-only defaults: $10,000 minimum liquidity, maximum 25% top-10 holder concentration, maximum RugCheck normalized score 40, 20% stop-loss, 5%/8% sizing. The 40% tier is disabled. Missing or stale evidence blocks entries."
       });
     }
