@@ -256,5 +256,53 @@ export default {
     }
 
     return json({ error: "Not found" }, 404);
+  },
+
+  async scheduled(
+    controller: ScheduledController,
+    env: Env,
+    ctx: ExecutionContext
+  ): Promise<void> {
+    ctx.waitUntil((async () => {
+      try {
+        const [major, solana] = await Promise.all([
+          getMajorMarkets(env),
+          getLatestSolanaTokens(env)
+        ]);
+        const marketStatus = getMarketDataStatus(major, solana);
+        const snapshot = {
+          scheduledAt: new Date().toISOString(),
+          cron: controller.cron,
+          majorMarkets: major.data.length,
+          solanaProfiles: solana.data.length,
+          marketStatus,
+          paperTradingOnly: true,
+          paperEntryGate: "CLOSED"
+        };
+        if (env.CACHE) {
+          await env.CACHE.put("system:last-scan", JSON.stringify(snapshot), {
+            expirationTtl: 3600
+          });
+        }
+        if (env.DB) {
+          await env.DB.prepare(
+            "INSERT INTO agent_events (agent_id, event_type, decision, details_json) VALUES ('scanner', 'SCHEDULED_SCAN', ?, ?)"
+          ).bind(marketStatus.ok ? "DATA_FRESH" : "DATA_STALE", JSON.stringify(snapshot)).run();
+        }
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : "Unknown scheduled scan error";
+        if (env.CACHE) {
+          await env.CACHE.put("system:last-scan-error", JSON.stringify({
+            at: new Date().toISOString(),
+            error: detail
+          }), { expirationTtl: 3600 });
+        }
+        if (env.DB) {
+          await env.DB.prepare(
+            "INSERT INTO agent_events (agent_id, event_type, decision, details_json) VALUES ('scanner', 'SCHEDULED_SCAN', 'FAILED', ?)"
+          ).bind(JSON.stringify({ error: detail })).run();
+        }
+      }
+    })());
   }
 };
