@@ -18,5 +18,9 @@
       "id": "0f6feff28725495e99aef1bb48928caa"
     }
   ],
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS"
+  },
   "observability": { "enabled": true }
 }
