@@ -406,10 +406,8 @@ export async function getSolanaTokenPrices(
       const prices = response.data?.attributes?.token_prices ?? {};
       return Object.fromEntries(
         Object.entries(prices)
-          .map(([address, value]) => [address, Number(value)])
-          .filter((entry): entry is [string, number] =>
-            Number.isFinite(entry[1]) && entry[1] > 0
-          )
+          .map(([address, value]): [string, number] => [address, Number(value)])
+          .filter((entry) => Number.isFinite(entry[1]) && entry[1] > 0)
       );
     }
   );
