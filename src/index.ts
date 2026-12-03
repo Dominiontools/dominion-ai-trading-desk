@@ -1,4 +1,5 @@
 import { AGENTS, STRATEGY_DEFAULTS } from "./agents";
+import { evaluateAgents } from "./agent-engine";
 import {
   getLatestSolanaTokens,
   getMajorMarkets,
@@ -59,6 +60,38 @@ export default {
 
     if (request.method === "GET" && url.pathname === "/api/agents") {
       return json({ agents: AGENTS, count: AGENTS.length });
+    }
+
+    if (request.method === "GET" && url.pathname === "/api/agents/status") {
+      try {
+        const [major, solana] = await Promise.all([
+          getMajorMarkets(env),
+          getLatestSolanaTokens(env)
+        ]);
+        let openPaperPositions = 0;
+        if (env.DB) {
+          const row = await env.DB.prepare(
+            "SELECT COUNT(*) AS count FROM paper_trades WHERE status = 'OPEN'"
+          ).first<{ count: number }>();
+          openPaperPositions = row?.count ?? 0;
+        }
+        const marketStatus = getMarketDataStatus(major, solana);
+        return json({
+          ...evaluateAgents({
+            majors: major.data,
+            solana: solana.data,
+            marketDataStale: !marketStatus.ok,
+            databaseConfigured: Boolean(env.DB),
+            openPaperPositions
+          }),
+          marketStatus
+        });
+      } catch (error) {
+        return json({
+          error: "Agent status could not be evaluated because market data is unavailable.",
+          detail: error instanceof Error ? error.message : "Unknown agent status error"
+        }, 502);
+      }
     }
 
     if (request.method === "GET" && url.pathname === "/api/strategy") {
@@ -134,7 +167,6 @@ export default {
       } catch {
         return json({ error: "Request body must be valid JSON." }, 400);
       }
-      // AI is advisory only. Rule-based risk validation remains authoritative.
       return json({
         error: "AI model selection and prompt are intentionally pending a verified free-tier model choice.",
         receivedFields: Object.keys(body),
