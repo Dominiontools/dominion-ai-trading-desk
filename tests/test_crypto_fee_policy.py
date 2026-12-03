@@ -78,6 +78,12 @@ def test_failed_public_fee_refresh_keeps_last_known_rates_and_marks_failure():
 
 
 def test_cold_start_retains_recent_official_baselines_when_refresh_is_unavailable():
+    # Make the test independent of the calendar date while preserving the
+    # production seven-day expiry rule.
+    recent = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()
+    for venue in PUBLIC_SPOT_FEES_BPS:
+        fee_policy._cached_meta[venue]["last_refreshed_at"] = recent
+
     def unavailable(_url):
         raise OSError("offline")
 
