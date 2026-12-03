@@ -436,6 +436,12 @@ function CryptoMonitorPanel({ settingsOnly = false }: { settingsOnly?: boolean }
   const paperPosition = paperTrading?.open_position && typeof paperTrading.open_position === "object"
     ? paperTrading.open_position as Record<string, unknown>
     : null;
+  const gapPaperTrading = status?.gap_paper_trading && typeof status.gap_paper_trading === "object"
+    ? status.gap_paper_trading as Record<string, unknown>
+    : null;
+  const gapPaperTrades = Array.isArray(gapPaperTrading?.recent_trades)
+    ? (gapPaperTrading.recent_trades as Record<string, unknown>[]).slice(-5).reverse()
+    : [];
   const strategyEngine = status?.strategy_engine && typeof status.strategy_engine === "object"
     ? status.strategy_engine as Record<string, unknown>
     : null;
@@ -614,7 +620,7 @@ function CryptoMonitorPanel({ settingsOnly = false }: { settingsOnly?: boolean }
         <div><small>OPEN POSITION</small><b>{paperPosition ? String(paperPosition.symbol) + " " + String(paperPosition.side) : "None"}</b></div>
         <div><small>ACTIVE GAP STRATEGY</small><b>{String(strategyEngine?.strategy || "CROSS_EXCHANGE_GAP_SCAN")} · {String(strategyEngine?.status || "Waiting")}</b></div>
       </div>
-      <div className="panel-foot">Important: this $20 directional paper account is currently separate from the active cross-exchange gap scanner. Its balance is not being used to simulate gap trades, and its displayed P/L is not evidence of scanner performance. The active scanner records price-gap opportunities only. A dedicated two-venue inventory-aware paper simulator must be completed before scanner opportunities can produce paper fills or realized P/L. Binance Testnet order entry remains disabled until its separate gap-based executor and safety tests are complete.</div>
+      <div className="panel-foot">This legacy $20 directional paper account is kept separate from the cross-exchange gap strategy. Its balance and P/L are not used as gap-strategy performance.</div>
       <div className="decision-list-head"><b>SEPARATE DIRECTIONAL PAPER HISTORY</b><span>{paperTrades.length} legacy records</span></div>
       {paperTrades.length === 0 ? <div className="decision-empty"><div><b>No gap-strategy paper fills yet</b><span>The active cross-exchange scanner records opportunities only. The $20 directional paper account is not connected to this strategy.</span></div></div> :
         paperTrades.map((trade, index) => <div className="decision-row" key={String(trade.timestamp || index)}>
@@ -624,6 +630,27 @@ function CryptoMonitorPanel({ settingsOnly = false }: { settingsOnly?: boolean }
           <small>{String(trade.timestamp || "")}</small>
         </div>)
       }
+    </div>
+    <div className="agent-runtime-list paper-book-panel">
+      <div className="decision-list-head"><b>CROSS-EXCHANGE GAP PAPER LEDGER</b><span>{String(gapPaperTrading?.status || "WAITING FOR ENGINE").replaceAll("_", " ")}</span></div>
+      <div className="crypto-summary">
+        <div><small>VIRTUAL STARTING EQUITY</small><b>{gapPaperTrading?.seeded === true ? "$" + String(gapPaperTrading.starting_equity) : "Not seeded"}</b></div>
+        <div><small>MARKED EQUITY</small><b>{gapPaperTrading?.seeded === true ? "$" + String(gapPaperTrading.equity) : "—"}</b></div>
+        <div><small>REALIZED GAP P/L</small><b>{gapPaperTrading?.seeded === true ? "$" + String(gapPaperTrading.realized_pnl) : "—"}</b></div>
+        <div><small>SIMULATED TWO-LEG FILLS</small><b>{String(gapPaperTrading?.executed_opportunity_count ?? 0)}</b></div>
+        <div><small>INVENTORY</small><b>{gapPaperTrading?.seeded === true ? "Configured per venue" : "Awaiting virtual inventory"}</b></div>
+        <div><small>EXECUTION MODE</small><b>PAPER ONLY · NO ORDERS</b></div>
+      </div>
+      <div className="panel-foot">This is a separate, inventory-aware simulator. It will only simulate a paired buy and sell when the buy venue has USDT and the sell venue already has the asset. No balances are invented. Both legs use the current top-of-book snapshot with configured fees and estimated slippage. Binance Testnet remains disabled.</div>
+      <div className="decision-list-head"><b>GAP PAPER TRADE HISTORY</b><span>{gapPaperTrades.length} recent records</span></div>
+      {gapPaperTrades.length === 0
+        ? <div className="decision-empty"><div><b>No gap paper fills yet</b><span>Configure virtual USDT and base-asset inventory on at least two venues before a candidate can be simulated.</span></div></div>
+        : gapPaperTrades.map((trade, index) => <div className="decision-row" key={String(trade.trade_id || trade.timestamp || index)}>
+            <div><b>{String(trade.symbol || "—")} · {String(trade.buy_exchange || "—")} → {String(trade.sell_exchange || "—")}</b>
+              <small>{String(trade.event || "GAP PAPER EVENT")} · {String(trade.reason || "Paired paper execution")}</small></div>
+            <span>{trade.net_pnl === undefined ? "—" : "Net P/L $" + String(trade.net_pnl)}</span>
+            <small>{String(trade.timestamp || "")}</small>
+          </div>)}
     </div>
     <div className="agent-runtime-list">
       <div className="decision-list-head"><b>AGENT RUNTIME STATUS</b><span>{Object.keys(agentStates).length}/8 reported</span></div>
