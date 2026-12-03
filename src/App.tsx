@@ -3,8 +3,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Capacitor, registerPlugin } from "@capacitor/core";
 import { Activity, ArrowDownRight, ArrowUpRight, Bot, CircleDollarSign, Gauge, LockKeyhole, Radar, Settings, ShieldCheck, Wallet, Waves } from "lucide-react";
-import CTraderEngineControls from "./CTraderEngineControls";
-import CTraderConnection from "./CTraderConnection";
 import { cloudApiUrl } from "./cloud-api";
 interface TradingEngineBridge {
   start(): Promise<{ accepted: boolean }>;
@@ -24,7 +22,7 @@ interface TradingEngineBridge {
 const TradingEngine = registerPlugin<TradingEngineBridge>("TradingEngine");
 
 
-type Market = "All markets" | "Forex & Gold" | "Crypto";
+type Market = "Crypto";
 const agents = [
   ["SCANNER", "Market discovery", "Watching configured symbols", Radar],
   ["RISK", "Pre-trade protection", "Awaiting candidate setup", ShieldCheck],
@@ -37,9 +35,6 @@ const agents = [
 ] as const;
 
 const watch = [
-  { symbol: "XAUUSD", name: "Gold / US Dollar", price: "Not connected", change: "—", group: "Forex & Gold", tone: "up" },
-  { symbol: "EURUSD", name: "Euro / US Dollar", price: "Not connected", change: "—", group: "Forex & Gold", tone: "up" },
-  { symbol: "GBPUSD", name: "Pound / US Dollar", price: "Not connected", change: "—", group: "Forex & Gold", tone: "down" },
   { symbol: "BTCUSDT", name: "Bitcoin / Tether", price: "Not connected", change: "—", group: "Crypto", tone: "up" },
   { symbol: "ETHUSDT", name: "Ethereum / Tether", price: "Not connected", change: "—", group: "Crypto", tone: "down" },
   { symbol: "PAXGUSDT", name: "PAX Gold / Tether", price: "Not connected", change: "—", group: "Crypto", tone: "up" }
@@ -47,8 +42,8 @@ const watch = [
 
 export default function App() {
   const [activeView, setActiveView] = useState<"overview" | "settings">("overview");
-  const [market, setMarket] = useState<Market>("All markets");
-  const filtered = useMemo(() => market === "All markets" ? watch : watch.filter(x => x.group === market), [market]);
+  const [market] = useState<Market>("Crypto");
+  const filtered = useMemo(() => watch.filter(x => x.group === "Crypto"), []);
   const jumpTo = (id: string) => { setActiveView("overview"); window.setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" }), 80); };
 
   return <><main className="shell">
@@ -68,11 +63,10 @@ export default function App() {
     {activeView === "settings" ? <section className="content settings-page">
       <header className="topbar">
         <div><div className="eyebrow">CONTROL CENTER / SETTINGS</div><h1>Trading settings</h1></div>
-        <span className="muted">Separate configuration for Forex/Gold and Crypto</span>
+        <span className="muted">Crypto-only configuration</span>
         <button type="button" className="view-switcher" onClick={() => setActiveView("overview")}><Gauge size={15}/> Overview</button>
       </header>
-      <div className="notice"><ShieldCheck size={18}/><div><b>Strategy and connection settings</b><span>Forex/Gold uses the cTrader demo engine. Crypto uses continuous cross-exchange scanning and Binance Spot Testnet. Live-money trading remains locked.</span></div></div>
-      <CTraderEngineControls />
+      <div className="notice"><ShieldCheck size={18}/><div><b>Crypto trading environment</b><span>Cross-exchange market scanning, paper simulation and Binance Spot Testnet are the active scope. Forex and cTrader are postponed and remain preserved separately.</span></div></div>
       <CryptoMonitorPanel settingsOnly />
       <footer>DOMINION AI TRADING DESK <span>SETTINGS · DEMO / TESTNET ONLY</span></footer>
     </section> : <section className="content">
@@ -86,12 +80,12 @@ export default function App() {
               LIVE <LockKeyhole size={12}/>
             </button>
           </div>
-          <span className="muted">cTrader demo engine · Crypto paper / testnet monitor</span>
+          <span className="muted">Crypto gap desk · Paper / Binance Spot Testnet</span>
           <button type="button" className="view-switcher" onClick={() => setActiveView("settings")}><Settings size={15}/> Settings</button>
         </div>
       </header>
 
-      <div className="notice"><LockKeyhole size={18}/><div><b>Protected development environment</b><span>Live-money orders are disabled. cTrader demo orders require separate trading authorization and explicit automation enablement; crypto remains paper/testnet only.</span></div></div>
+      <div className="notice"><LockKeyhole size={18}/><div><b>Protected crypto development environment</b><span>Crypto is the active trading scope. Public exchange data, paper simulation and Binance Spot Testnet are kept separate; live-money trading remains locked.</span></div></div>
 
       <div className="metric-grid">
         <Metric icon={<CircleDollarSign/>} label="Starting capital" value="$20.00" note="Planned balance · not an account connection"/>
@@ -100,11 +94,11 @@ export default function App() {
         <Metric icon={<Gauge/>} label="Today's P/L" value="—" note="No account connection"/>
       </div>
 
-      <div className="section-head"><div><div className="eyebrow">MARKET MONITOR</div><h2>Watchlist</h2></div><select value={market} onChange={e => setMarket(e.target.value as Market)}><option>All markets</option><option>Forex & Gold</option><option>Crypto</option></select></div>
+      <div className="section-head"><div><div className="eyebrow">CRYPTO MARKET MONITOR</div><h2>Crypto watchlist</h2></div><span className="muted">Spot USDT markets</span></div>
       <div className="panel watch-panel">
         <div className="table-head"><span>INSTRUMENT</span><span>LAST PRICE</span><span>24H CHANGE</span><span>FEED STATUS</span></div>
         {filtered.map(item => <div className="watch-row" key={item.symbol}><div className="instrument"><b>{item.symbol}</b><small>{item.name}</small></div><b className="price">{item.price}</b><span className={item.tone === "up" ? "positive" : "negative"}>{item.tone === "up" ? <ArrowUpRight size={14}/> : <ArrowDownRight size={14}/>} {item.change}</span><span className="feed-pending">Awaiting data</span></div>)}
-        <div className="panel-foot">No fabricated prices. Forex and gold will show live data after cTrader is connected; crypto snapshots appear in the paper monitor below.</div>
+        <div className="panel-foot">No fabricated prices. Crypto prices are shown only when the public exchange feed supplies a valid snapshot.</div>
       </div>
 
       <div id="crypto-monitor"><CryptoMonitorPanel /></div>
@@ -113,7 +107,7 @@ export default function App() {
       <div className="agent-grid">{agents.map(([name, role, status, Icon], i) => <div className="agent-card" key={name}><div className="agent-top"><div className="agent-icon"><Icon size={18}/></div><span className="agent-state">COMPONENT</span></div><b>{name}</b><small>{role}</small><p>{status}</p></div>)}</div>
       <footer>DOMINION AI TRADING DESK <span>FOUNDATION BUILD · DEMO ONLY · v0.1.0</span></footer>
     </section>}
-  </main><CTraderConnection /></>;
+  </main></>;
 }
 
 function Metric({ icon, label, value, note, positive = false }: { icon: ReactNode; label: string; value: string; note: string; positive?: boolean }) {
