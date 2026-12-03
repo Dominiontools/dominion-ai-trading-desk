@@ -157,6 +157,10 @@ def test_embedded_service_starts_read_only_api_and_stops(tmp_path, monkeypatch):
         assert status["paper_trading"]["starting_equity"] == 20.0
         assert status["paper_trading"]["open_position"] is None
         assert status["paper_trading"]["orders_enabled"] is False
+        assert status["gap_paper_trading"]["mode"] == "GAP_PAPER_ONLY"
+        assert status["gap_paper_trading"]["status"] == "AWAITING_VIRTUAL_INVENTORY_SEED"
+        assert status["gap_paper_trading"]["seeded"] is False
+        assert status["gap_paper_trading"]["orders_enabled"] is False
         assert status["arbitrage_universe"]["actual_count"] == 2
         assert status["arbitrage_universe"]["status"] == "DYNAMIC_UNDER_52"
         assert status["agents"]["SNIPER"]["status"] == "READY_FOR_VALIDATED_SIGNALS"
