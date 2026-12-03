@@ -32,7 +32,11 @@ export const STRATEGY_DEFAULTS = {
   demonstratedStopLossPercent: 20,
   btcHourlyDropTriggerPercent: 2.5,
   paperTradingOnly: true,
-  // The original market-cap and minimum-liquidity thresholds were not confirmed.
-  marketCapRestrictionUsd: null as number | null,
-  minimumLiquidityUsd: null as number | null
+  // Conservative paper-only filters; market-cap cap remains unset.
+  minimumLiquidityUsd: 10000,
+  maximumTop10HolderPercent: 25,
+  maximumRugCheckScoreNormalized: 40,
+  maximumOpenPaperPositions: 3,
+  maximumNewPaperTradesPerScan: 1,
+  marketCapRestrictionUsd: null as number | null
 };
