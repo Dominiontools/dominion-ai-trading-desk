@@ -3,42 +3,39 @@
 ## Operating boundary
 - Paper trading only; initial simulated balance: USD 20.
 - No private keys, wallet signing, deposits, or real-money order execution.
+- Missing or stale market/safety evidence blocks new simulated entries.
 - No paid service or plan upgrade without explicit owner approval.
-- Public market-data APIs must be rate-limited and stale data must disable new simulated entries.
 
 ## Architecture
-- Cloudflare Worker: HTTP API, market-data orchestration, risk validation, paper execution.
-- Cloudflare D1: portfolio, paper trades, agent events, watchlists and configuration.
-- Cloudflare KV: short-lived market snapshots and cache metadata where appropriate.
-- Workers AI: optional advisory analysis only; deterministic risk rules remain authoritative.
-- Static dashboard: market scanner, agents, paper portfolio, trades and system health.
+- Cloudflare Worker: HTTP API, market-data orchestration, 12 deterministic agents, risk validation and paper execution.
+- Cloudflare D1: portfolio, token-specific paper trades, wallet watchlist and agent events.
+- Cloudflare KV: market snapshots, RugCheck reports, cache and scheduled-scan lock.
+- Workers AI: optional advisory analysis only; deterministic rules remain authoritative.
+- Cloudflare Static Assets: responsive market dashboard.
 
-## Build stages
-1. Account and repository audit.
-2. Safe branch and project foundation.
-3. Cloudflare resources and bindings.
-4. Public market-data adapters (Solana token discovery plus BTC/ETH/SOL market data).
-5. Twelve deterministic agent modules.
-6. Configurable signal rules and risk controls.
-7. Paper portfolio and order simulator with fees/slippage.
-8. Optional Workers AI advisory endpoint.
-9. Dashboard.
-10. Scheduled scans and refresh strategy within free-tier limits.
-11. Security and failure handling.
-12. Deployment.
-13. End-to-end tests and operational verification.
-14. Handover.
+## Data feeds
+- Kraken public spot API for BTC, ETH and SOL.
+- GeckoTerminal public API for new Solana pools and current prices.
+- RugCheck public reports for token authority, metadata, holder concentration and risk evidence.
+- All sources are cached and rate-limited. A failed or stale source blocks new entries.
 
-## Strategy defaults for paper experiments
-- Starting paper balance: $20.
-- Public wallet activity threshold: $100 buy, treated as a signal to inspect, not an automatic copy instruction.
-- Position tiers: 5% standard, 8% strong signal. The demonstrated 40% tier is disabled by default because it is highly concentrated risk.
-- Demonstrated stop-loss: 20%, configurable for simulation.
-- Broad-market warning: BTC hourly decline of 2.5% triggers a risk-off rule.
-- Market-cap threshold remains unset until explicitly defined.
+## Conservative paper-entry rules
+- Starting balance: $20.
+- 5% standard position; 8% for strong 1h/5m momentum.
+- 40% aggressive tier disabled.
+- Stop-loss at 20%.
+- BTC one-hour decline of 2.5% triggers risk-off.
+- Minimum liquidity $10,000.
+- Top-10 holder concentration maximum 25%.
+- Maximum normalized RugCheck score 40.
+- Require revoked mint and freeze authorities, immutable metadata, non-rugged report, positive 1h and 5m momentum, and fresh market data.
+- Maximum three open paper positions and one new entry per scheduled scan.
+- Paper simulation cost assumptions: 0.10% fee and 0.20% slippage per side.
+- Market-cap ceiling remains unset.
+- Copy-activity monitoring awaits a user-provided list of public wallet addresses.
 
-## Important constraints
-Cloudflare Workers are request-driven and scheduled triggers have platform limits. The scanner must not promise millisecond execution or unlimited polling. Public APIs have their own rate limits and availability. Any dashboard must show source timestamps and stale-data warnings.
+## Automation
+A one-minute Cloudflare Cron Trigger refreshes public market data, checks open paper positions for the stop-loss, validates new candidates and may open at most one paper position per scan. It never submits real orders.
 
 ## Completion standard
-A stage is complete only after the relevant resource or feature has been created and verified. A deployed URL alone is not proof that market data, persistence, or trading logic works.
+A stage is complete only after the relevant resource or feature has been created and verified. A deployed URL alone is not proof that market data, persistence, safety checks or simulated trading works. End-to-end tests must verify the live dashboard, data providers, D1 persistence, Cron activity, and paper-only safeguards.
