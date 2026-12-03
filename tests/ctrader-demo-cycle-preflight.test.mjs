@@ -428,12 +428,9 @@ test("historical exact-order recovery runs before the broker-D1 mismatch gate", 
 
 test("execution lease acquisition and renewal use the injected wall clock", async () => {
   const leaseTimes = [];
+  let clockCalls = 0;
   const { resultPromise } = setup({
-    clock: () => {
-      const value = 1_800_000_000_000 + leaseTimes.length * 1_000;
-      leaseTimes.push(value);
-      return value;
-    },
+    clock: () => 1_800_000_000_000 + clockCalls++ * 1_000,
     services: {
       async acquireLock(_db, lockName, lockId, nowMs) {
         leaseTimes.push(nowMs);
@@ -448,6 +445,5 @@ test("execution lease acquisition and renewal use the injected wall clock", asyn
   });
   const result = await resultPromise;
   assert.equal(result.status, "NO_QUALIFYING_SIGNAL");
-  assert.equal(leaseTimes[1], 1_800_000_000_000);
-  assert.equal(leaseTimes[3], 1_800_000_001_000);
+  assert.deepEqual(leaseTimes, [1_800_000_000_000, 1_800_000_001_000]);
 });
