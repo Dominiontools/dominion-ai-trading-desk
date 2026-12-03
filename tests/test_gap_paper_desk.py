@@ -178,3 +178,31 @@ def test_gap_paper_mark_update_rejects_invalid_price():
     result = desk.update_mark_prices({"BTCUSDT": float("nan")})
     assert result["reason"] == "INVALID_MARK_PRICE"
     assert desk.snapshot()["mark_prices"]["BTCUSDT"] == 100.0
+
+
+def test_gap_paper_can_seed_and_simulate_using_htx_inventory():
+    desk = GapPaperDesk(
+        clock=lambda: NOW, min_net_edge_bps=10, estimated_slippage_bps=2,
+    )
+    seeded = desk.seed_inventory(
+        {
+            "Binance": {"quote_asset": "USDT", "quote_balance": 10.0,
+                        "base_balances": {"BTCUSDT": 0.0}},
+            "Bitget": {"quote_asset": "USDT", "quote_balance": 0.0,
+                       "base_balances": {"BTCUSDT": 0.0}},
+            "HTX": {"quote_asset": "USDT", "quote_balance": 0.0,
+                    "base_balances": {"BTCUSDT": 0.1}},
+        },
+        mark_prices={"BTCUSDT": 100.0},
+    )
+    assert seeded["event"] == "GAP_PAPER_SEEDED"
+    buy = ExchangeQuote("Binance", "BTCUSDT", 99.8, 100.0, NOW, 2.0, 2.0)
+    sell = ExchangeQuote("HTX", "BTCUSDT", 101.0, 101.2, NOW, 2.0, 2.0)
+    result = desk.execute_opportunity(
+        symbol="BTCUSDT", buy_quote=buy, sell_quote=sell,
+        buy_fee_bps=1, sell_fee_bps=1, now=NOW,
+    )
+    assert result["event"] == "GAP_PAPER_FILL"
+    assert result["sell_exchange"] == "HTX"
+    assert desk.snapshot()["inventory"]["HTX"]["base_balances"]["BTCUSDT"] < 0.1
+    assert desk.snapshot()["orders_enabled"] is False
