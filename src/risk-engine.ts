@@ -7,9 +7,12 @@ export interface RiskRuleSet {
   aggressivePositionEnabled: false;
   stopLossPercent: number;
   btcHourlyDropTriggerPercent: number;
-  minimumLiquidityUsd: number | null;
-  maximumTop10HolderPercent: number | null;
+  minimumLiquidityUsd: number;
+  maximumTop10HolderPercent: number;
+  maximumRugCheckScoreNormalized: number;
   maximumMarketCapUsd: number | null;
+  maximumOpenPaperPositions: number;
+  maximumNewPaperTradesPerScan: number;
 }
 
 export const RISK_RULES: RiskRuleSet = {
@@ -21,10 +24,13 @@ export const RISK_RULES: RiskRuleSet = {
   aggressivePositionEnabled: false,
   stopLossPercent: 20,
   btcHourlyDropTriggerPercent: 2.5,
-  // Do not invent the missing thresholds from the source demonstration.
-  minimumLiquidityUsd: null,
-  maximumTop10HolderPercent: null,
-  maximumMarketCapUsd: null
+  // Conservative paper-only starting filters; adjustable after testing.
+  minimumLiquidityUsd: 10000,
+  maximumTop10HolderPercent: 25,
+  maximumRugCheckScoreNormalized: 40,
+  maximumMarketCapUsd: null,
+  maximumOpenPaperPositions: 3,
+  maximumNewPaperTradesPerScan: 1
 };
 
 export interface EntryRiskInput {
@@ -34,6 +40,9 @@ export interface EntryRiskInput {
   top10HolderPercent: number | null;
   mintAuthorityRevoked: boolean | null;
   freezeAuthorityRevoked: boolean | null;
+  metadataMutable: boolean | null;
+  rugCheckScoreNormalized: number | null;
+  rugged: boolean | null;
   btcHourlyChangePercent: number | null;
   trendPass: boolean | null;
   marketDataFresh: boolean;
@@ -55,20 +64,16 @@ export function validatePaperEntry(input: EntryRiskInput): EntryRiskResult {
     missingEvidence.push("A valid current token price is required.");
   }
 
-  if (RISK_RULES.minimumLiquidityUsd === null) {
-    missingEvidence.push("Minimum liquidity threshold has not been configured.");
-  } else if (input.liquidityUsd === null) {
+  if (input.liquidityUsd === null) {
     missingEvidence.push("Token liquidity data is unavailable.");
   } else if (input.liquidityUsd < RISK_RULES.minimumLiquidityUsd) {
-    reasons.push("Token liquidity is below the configured minimum.");
+    reasons.push("Token liquidity is below the $10,000 paper-entry minimum.");
   }
 
-  if (RISK_RULES.maximumTop10HolderPercent === null) {
-    missingEvidence.push("Maximum top-10 holder concentration threshold has not been configured.");
-  } else if (input.top10HolderPercent === null) {
+  if (input.top10HolderPercent === null) {
     missingEvidence.push("Holder distribution data is unavailable.");
   } else if (input.top10HolderPercent > RISK_RULES.maximumTop10HolderPercent) {
-    reasons.push("Top-10 holder concentration exceeds the configured maximum.");
+    reasons.push("Top-10 holder concentration exceeds the 25% paper-entry maximum.");
   }
 
   if (input.mintAuthorityRevoked !== true) {
@@ -78,6 +83,22 @@ export function validatePaperEntry(input: EntryRiskInput): EntryRiskResult {
   if (input.freezeAuthorityRevoked !== true) {
     if (input.freezeAuthorityRevoked === null) missingEvidence.push("Freeze-authority status is unavailable.");
     else reasons.push("Freeze authority has not been revoked.");
+  }
+
+  if (input.metadataMutable !== false) {
+    if (input.metadataMutable === null) missingEvidence.push("Metadata mutability status is unavailable.");
+    else reasons.push("Token metadata remains mutable.");
+  }
+
+  if (input.rugged !== false) {
+    if (input.rugged === null) missingEvidence.push("RugCheck rugged-status evidence is unavailable.");
+    else reasons.push("RugCheck reports this token as rugged.");
+  }
+
+  if (input.rugCheckScoreNormalized === null) {
+    missingEvidence.push("A normalized RugCheck score is unavailable.");
+  } else if (input.rugCheckScoreNormalized > RISK_RULES.maximumRugCheckScoreNormalized) {
+    reasons.push("RugCheck score exceeds the maximum accepted paper-entry risk score.");
   }
 
   if (RISK_RULES.maximumMarketCapUsd !== null) {
