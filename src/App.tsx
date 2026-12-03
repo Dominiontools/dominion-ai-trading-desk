@@ -108,6 +108,73 @@ export default function App() {
   </main></>;
 }
 
+function GapPaperInventorySetup({ seeded, onSeeded }: { seeded: boolean; onSeeded: () => void }) {
+  const [symbol, setSymbol] = useState("BTCUSDT");
+  const [markPrice, setMarkPrice] = useState("");
+  const [binanceUsdt, setBinanceUsdt] = useState("");
+  const [binanceBase, setBinanceBase] = useState("");
+  const [bitgetUsdt, setBitgetUsdt] = useState("");
+  const [bitgetBase, setBitgetBase] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const submit = async () => {
+    const pair = symbol.trim().toUpperCase().replace(/[\\/-]/g, "");
+    const price = Number(markPrice);
+    const values = [binanceUsdt, binanceBase, bitgetUsdt, bitgetBase].map(Number);
+    if (!/^[A-Z0-9]{5,20}$/.test(pair) || !Number.isFinite(price) || price <= 0
+      || values.some(value => !Number.isFinite(value) || value < 0)
+      || values.every(value => value === 0)) {
+      setMessage("Enter a valid pair, current mark price and non-negative virtual balances.");
+      return;
+    }
+    setBusy(true);
+    setMessage("");
+    try {
+      const response = await fetch("http://localhost:8766/api/crypto/gap-paper/seed", {
+        method: "POST",
+        cache: "no-store",
+        credentials: "omit",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          balances: {
+            Binance: { quote_asset: "USDT", quote_balance: Number(binanceUsdt), base_balances: { [pair]: Number(binanceBase) } },
+            Bitget: { quote_asset: "USDT", quote_balance: Number(bitgetUsdt), base_balances: { [pair]: Number(bitgetBase) } }
+          },
+          mark_prices: { [pair]: price }
+        })
+      });
+      const result = await response.json() as { event?: string; reason?: string; error?: string; starting_equity?: number };
+      if (!response.ok || result.event !== "GAP_PAPER_SEEDED") {
+        throw new Error(result.reason || result.error || "Inventory setup was rejected.");
+      }
+      setMessage("Virtual inventory saved. Starting equity: $" + Number(result.starting_equity).toFixed(2) + ". No exchange orders were sent.");
+      onSeeded();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Could not save virtual inventory. Start the phone paper engine and try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return <div className="agent-runtime-list paper-book-panel">
+    <div className="decision-list-head"><b>INITIAL VIRTUAL INVENTORY SETUP</b><span>{seeded ? "LOCKED · ALREADY SEEDED" : "ONE-TIME PAPER SETUP"}</span></div>
+    {seeded
+      ? <div className="panel-foot">Virtual balances have already been seeded and are restored from the local paper journal. This initial setup cannot overwrite existing inventory.</div>
+      : <>
+        <div className="panel-foot">Enter balances you want the simulator to use on Binance and Bitget. These are fictional paper balances, not exchange account balances. Use zero where you want no starting inventory. No real account is accessed.</div>
+        <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(145px,1fr))",gap:12,marginTop:12}}>
+          <label className="field-label">Trading pair<input value={symbol} onChange={event=>setSymbol(event.target.value)} placeholder="BTCUSDT" autoComplete="off" /></label>
+          <label className="field-label">Current mark price (USDT)<input type="number" min="0" step="any" value={markPrice} onChange={event=>setMarkPrice(event.target.value)} placeholder="e.g. 90000" /></label>
+        </div>
+        <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(180px,1fr))",gap:12,marginTop:12}}>
+          <div><b>Binance virtual wallet</b><label className="field-label">USDT balance<input type="number" min="0" step="any" value={binanceUsdt} onChange={event=>setBinanceUsdt(event.target.value)} placeholder="0" /></label><label className="field-label">Base asset quantity<input type="number" min="0" step="any" value={binanceBase} onChange={event=>setBinanceBase(event.target.value)} placeholder="0" /></label></div>
+          <div><b>Bitget virtual wallet</b><label className="field-label">USDT balance<input type="number" min="0" step="any" value={bitgetUsdt} onChange={event=>setBitgetUsdt(event.target.value)} placeholder="0" /></label><label className="field-label">Base asset quantity<input type="number" min="0" step="any" value={bitgetBase} onChange={event=>setBitgetBase(event.target.value)} placeholder="0" /></label></div>
+        </div>
+        <button className="engine-start" type="button" disabled={busy || seeded} onClick={() => void submit()}>{busy ? "Saving virtual inventory…" : "Save virtual inventory"}</button>
+      </>}
+    {message && <div className="panel-foot" role="status">{message}</div>}
+  </div>;
+}
+
 function Metric({ icon, label, value, note, positive = false }: { icon: ReactNode; label: string; value: string; note: string; positive?: boolean }) {
   return <div className="metric"><div className="metric-icon">{icon}</div><span>{label}</span><strong className={positive ? "positive" : ""}>{value}</strong><small>{note}</small></div>;
 }
@@ -642,6 +709,7 @@ function CryptoMonitorPanel({ settingsOnly = false }: { settingsOnly?: boolean }
         <div><small>INVENTORY</small><b>{gapPaperTrading?.seeded === true ? "Configured per venue" : "Awaiting virtual inventory"}</b></div>
         <div><small>EXECUTION MODE</small><b>PAPER ONLY · NO ORDERS</b></div>
       </div>
+      <GapPaperInventorySetup seeded={gapPaperTrading?.seeded === true} onSeeded={() => void refresh()} />
       <div className="panel-foot">This is a separate, inventory-aware simulator. It will only simulate a paired buy and sell when the buy venue has USDT and the sell venue already has the asset. No balances are invented. Both legs use the current top-of-book snapshot with configured fees and estimated slippage. Binance Testnet remains disabled.</div>
       <div className="decision-list-head"><b>GAP PAPER TRADE HISTORY</b><span>{gapPaperTrades.length} recent records</span></div>
       {gapPaperTrades.length === 0
