@@ -289,6 +289,86 @@ export async function getLatestSolanaTokens(env: MarketEnv): Promise<CachedPaylo
   });
 }
 
+
+interface RugCheckReport {
+  token?: {
+    mintAuthority?: string | null;
+    freezeAuthority?: string | null;
+  };
+  tokenMeta?: { mutable?: boolean };
+  score_normalised?: number;
+  score_normalized?: number;
+  score?: number;
+  riskLevel?: string;
+  topHolders?: Array<{ pct?: number }>;
+  totalHolders?: number;
+  totalMarketLiquidity?: number;
+  rugged?: boolean;
+  risks?: Array<{ name?: string; level?: string; description?: string }>;
+}
+
+export interface SolanaTokenSafety {
+  address: string;
+  source: "RugCheck public token report";
+  checkedAt: string;
+  mintAuthorityRevoked: boolean | null;
+  freezeAuthorityRevoked: boolean | null;
+  metadataMutable: boolean | null;
+  top10HolderPercent: number | null;
+  riskScoreNormalized: number | null;
+  riskLevel: string | null;
+  totalHolders: number | null;
+  liquidityUsd: number | null;
+  rugged: boolean | null;
+  risks: Array<{ name: string; level: string; description: string }>;
+}
+
+export async function getSolanaTokenSafety(
+  env: MarketEnv,
+  address: string
+): Promise<CachedPayload<SolanaTokenSafety>> {
+  if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address)) {
+    throw new Error("Invalid Solana token mint address.");
+  }
+  return cached<SolanaTokenSafety>(
+    env,
+    `solana:rugcheck:${address}`,
+    300,
+    "RugCheck public token report",
+    async () => {
+      const report = await fetchJson<RugCheckReport>(
+        `https://api.rugcheck.xyz/v1/tokens/${encodeURIComponent(address)}/report`
+      );
+      const holders = report.topHolders ?? [];
+      const top10HolderPercent = holders.length
+        ? holders.slice(0, 10).reduce((sum, holder) => sum + (Number(holder.pct) || 0), 0)
+        : null;
+      return {
+        address,
+        source: "RugCheck public token report",
+        checkedAt: new Date().toISOString(),
+        mintAuthorityRevoked: report.token?.mintAuthority === undefined
+          ? null : report.token.mintAuthority === null,
+        freezeAuthorityRevoked: report.token?.freezeAuthority === undefined
+          ? null : report.token.freezeAuthority === null,
+        metadataMutable: typeof report.tokenMeta?.mutable === "boolean"
+          ? report.tokenMeta.mutable : null,
+        top10HolderPercent,
+        riskScoreNormalized: numberOrNull(report.score_normalised ?? report.score_normalized),
+        riskLevel: report.riskLevel ?? null,
+        totalHolders: numberOrNull(report.totalHolders),
+        liquidityUsd: numberOrNull(report.totalMarketLiquidity),
+        rugged: typeof report.rugged === "boolean" ? report.rugged : null,
+        risks: (report.risks ?? []).map((risk) => ({
+          name: risk.name ?? "Unnamed risk",
+          level: risk.level ?? "unknown",
+          description: risk.description ?? ""
+        }))
+      };
+    }
+  );
+}
+
 export function getMarketDataStatus(
   major: CachedPayload<MajorMarket[]>,
   solana: CachedPayload<SolanaTokenMarket[]>
