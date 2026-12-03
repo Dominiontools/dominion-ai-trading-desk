@@ -5,51 +5,62 @@ export interface CachedPayload<T> {
   source: string;
 }
 
-interface DexProfile {
-  chainId?: string;
-  tokenAddress?: string;
-  url?: string;
-  icon?: string;
-  description?: string;
+interface CoinPaprikaQuote {
+  price?: number;
+  percent_change_1h?: number;
+  percent_change_24h?: number;
+  high_24h?: number;
+  low_24h?: number;
+  volume_24h?: number;
+  market_cap?: number;
 }
 
-interface DexPair {
-  chainId?: string;
-  dexId?: string;
-  url?: string;
-  pairAddress?: string;
-  baseToken?: { address?: string; name?: string; symbol?: string };
-  quoteToken?: { symbol?: string };
-  priceUsd?: string | null;
-  priceChange?: Record<string, number>;
-  txns?: Record<string, { buys?: number; sells?: number }>;
-  volume?: Record<string, number>;
-  liquidity?: { usd?: number };
-  fdv?: number | null;
-  marketCap?: number | null;
-  pairCreatedAt?: number | null;
-}
-
-interface BinanceTicker {
+interface CoinPaprikaTicker {
+  id: string;
+  name: string;
   symbol: string;
-  lastPrice: string;
-  priceChangePercent: string;
-  highPrice: string;
-  lowPrice: string;
-  quoteVolume: string;
-  closeTime: number;
+  last_updated: string;
+  quotes?: { USD?: CoinPaprikaQuote };
+}
+
+interface DexPaprikaToken {
+  chain?: string;
+  address?: string;
+  price_usd?: number;
+  price_change_percentage_24h?: number;
+  volume_usd_24h?: number;
+  liquidity_usd?: number;
+  fdv_usd?: number;
+  txns_24h?: number;
+  created_at?: string;
+  name?: string;
+  symbol?: string;
+  "24h"?: {
+    volume_usd?: number;
+    buys?: number;
+    sells?: number;
+    last_price_usd_change?: number;
+  };
+  "1h"?: { last_price_usd_change?: number };
+  "5m"?: { last_price_usd_change?: number };
+}
+
+interface DexPaprikaTokenSearch {
+  results?: DexPaprikaToken[];
 }
 
 export interface MajorMarket {
   symbol: string;
   pair: string;
   priceUsd: number;
+  change1hPercent: number | null;
   change24hPercent: number;
-  high24h: number;
-  low24h: number;
+  high24h: number | null;
+  low24h: number | null;
   volume24hUsd: number;
+  marketCapUsd: number | null;
   updatedAt: string;
-  source: "Binance public market data";
+  source: "CoinPaprika free public API";
 }
 
 export interface SolanaTokenMarket {
@@ -61,6 +72,8 @@ export interface SolanaTokenMarket {
   pairAddress: string | null;
   pairUrl: string | null;
   priceUsd: number | null;
+  change5mPercent: number | null;
+  change1hPercent: number | null;
   change24hPercent: number | null;
   volume24hUsd: number | null;
   liquidityUsd: number | null;
@@ -103,7 +116,7 @@ async function cached<T>(
     const cachedAt = new Date().toISOString();
     if (env.CACHE) {
       await env.CACHE.put(cacheKey, JSON.stringify({ data, cachedAt }), {
-        expirationTtl: Math.max(ttlSeconds * 4, 300)
+        expirationTtl: Math.max(ttlSeconds * 4, 600)
       });
     }
     return { data, cachedAt, stale: false, source };
@@ -125,97 +138,74 @@ async function fetchJson<T>(url: string): Promise<T> {
   return await response.json() as T;
 }
 
-export async function getMajorMarkets(env: MarketEnv): Promise<CachedPayload<MajorMarket[]>> {
-  return cached<MajorMarket[]>(env, "majors:binance", 20, "Binance public market data", async () => {
-    const symbols = encodeURIComponent(JSON.stringify(["BTCUSDT", "ETHUSDT", "SOLUSDT"]));
-    const rows = await fetchJson<BinanceTicker[]>(
-      `https://data-api.binance.vision/api/v3/ticker/24hr?symbols=${symbols}`
-    );
-    return rows.map((row): MajorMarket => ({
-      symbol: row.symbol.replace("USDT", ""),
-      pair: row.symbol,
-      priceUsd: Number(row.lastPrice),
-      change24hPercent: Number(row.priceChangePercent),
-      high24h: Number(row.highPrice),
-      low24h: Number(row.lowPrice),
-      volume24hUsd: Number(row.quoteVolume),
-      updatedAt: new Date(row.closeTime).toISOString(),
-      source: "Binance public market data"
-    })).filter((row) => Number.isFinite(row.priceUsd) && row.priceUsd > 0);
-  });
-}
-
 function numberOrNull(value: unknown): number | null {
   if (value === null || value === undefined || value === "") return null;
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-export async function getLatestSolanaTokens(env: MarketEnv): Promise<CachedPayload<SolanaTokenMarket[]>> {
-  return cached<SolanaTokenMarket[]>(env, "solana:latest-profiles", 60, "DEX Screener public API", async () => {
-    const profiles = await fetchJson<DexProfile[]>(
-      "https://api.dexscreener.com/token-profiles/latest/v1"
-    );
-    const seen = new Set<string>();
-    const addresses = profiles
-      .filter((profile) => profile.chainId?.toLowerCase() === "solana" && profile.tokenAddress)
-      .map((profile) => profile.tokenAddress as string)
-      .filter((address) => {
-        if (seen.has(address)) return false;
-        seen.add(address);
-        return true;
-      })
-      .slice(0, 30);
-
-    if (addresses.length === 0) return [];
-
-    const [pairs] = await Promise.all([
-      fetchJson<DexPair[]>(
-        `https://api.dexscreener.com/tokens/v1/solana/${addresses.map(encodeURIComponent).join(",")}`
-      )
-    ]);
-
-    const profileByAddress = new Map(
-      profiles
-        .filter((profile) => profile.chainId?.toLowerCase() === "solana" && profile.tokenAddress)
-        .map((profile) => [profile.tokenAddress as string, profile])
-    );
-
-    const bestPair = new Map<string, DexPair>();
-    for (const pair of pairs) {
-      const address = pair.baseToken?.address;
-      if (!address || !seen.has(address)) continue;
-      const current = bestPair.get(address);
-      if (!current || (pair.liquidity?.usd ?? 0) > (current.liquidity?.usd ?? 0)) {
-        bestPair.set(address, pair);
-      }
-    }
-
-    return addresses.map((address) => {
-      const pair = bestPair.get(address);
-      const profile = profileByAddress.get(address);
-      const dayTxns = pair?.txns?.h24;
+export async function getMajorMarkets(env: MarketEnv): Promise<CachedPayload<MajorMarket[]>> {
+  // CoinPaprika's keyless personal-use tier allows 20,000 calls/month.
+  // Ten-minute cache keeps the three per-coin requests within that allowance.
+  return cached<MajorMarket[]>(env, "majors:coinpaprika", 600, "CoinPaprika free public API", async () => {
+    const ids = ["btc-bitcoin", "eth-ethereum", "sol-solana"];
+    const rows = await Promise.all(ids.map((id) =>
+      fetchJson<CoinPaprikaTicker>(`https://api.coinpaprika.com/v1/tickers/${id}`)
+    ));
+    return rows.map((row): MajorMarket => {
+      const usd = row.quotes?.USD ?? {};
       return {
-        chain: "solana" as const,
-        address,
-        name: pair?.baseToken?.name ?? "Unknown token",
-        symbol: pair?.baseToken?.symbol ?? "UNKNOWN",
-        dex: pair?.dexId ?? null,
-        pairAddress: pair?.pairAddress ?? null,
-        pairUrl: pair?.url ?? profile?.url ?? null,
-        priceUsd: numberOrNull(pair?.priceUsd),
-        change24hPercent: numberOrNull(pair?.priceChange?.h24),
-        volume24hUsd: numberOrNull(pair?.volume?.h24),
-        liquidityUsd: numberOrNull(pair?.liquidity?.usd),
-        marketCapUsd: numberOrNull(pair?.marketCap),
-        fdvUsd: numberOrNull(pair?.fdv),
-        buys24h: numberOrNull(dayTxns?.buys),
-        sells24h: numberOrNull(dayTxns?.sells),
-        pairCreatedAt: numberOrNull(pair?.pairCreatedAt),
-        profileUrl: profile?.url ?? null,
-        icon: profile?.icon ?? null
+        symbol: row.symbol,
+        pair: `${row.symbol}/USD`,
+        priceUsd: Number(usd.price ?? 0),
+        change1hPercent: numberOrNull(usd.percent_change_1h),
+        change24hPercent: Number(usd.percent_change_24h ?? 0),
+        high24h: numberOrNull(usd.high_24h),
+        low24h: numberOrNull(usd.low_24h),
+        volume24hUsd: Number(usd.volume_24h ?? 0),
+        marketCapUsd: numberOrNull(usd.market_cap),
+        updatedAt: row.last_updated,
+        source: "CoinPaprika free public API"
       };
-    }).sort((a, b) => (b.liquidityUsd ?? 0) - (a.liquidityUsd ?? 0));
+    }).filter((row) => Number.isFinite(row.priceUsd) && row.priceUsd > 0);
+  });
+}
+
+export async function getLatestSolanaTokens(env: MarketEnv): Promise<CachedPayload<SolanaTokenMarket[]>> {
+  // DexPaprika provides newly created tokens sorted by created_at, plus 1h/5m
+  // changes. Its free keyless allowance is sufficient for the one-minute scan.
+  return cached<SolanaTokenMarket[]>(env, "solana:dexpaprika-new-tokens", 60, "DexPaprika free public DEX API", async () => {
+    const query = new URLSearchParams({
+      order_by: "created_at",
+      sort: "desc",
+      limit: "50",
+      detailed: "true"
+    });
+    const response = await fetchJson<DexPaprikaTokenSearch>(
+      `https://api.dexpaprika.com/networks/solana/tokens/search?${query.toString()}`
+    );
+    return (response.results ?? []).map((token): SolanaTokenMarket => ({
+      chain: "solana",
+      address: token.address ?? "",
+      name: token.name ?? "Unknown token",
+      symbol: token.symbol ?? "UNKNOWN",
+      dex: null,
+      pairAddress: null,
+      pairUrl: null,
+      priceUsd: numberOrNull(token.price_usd),
+      change5mPercent: numberOrNull(token["5m"]?.last_price_usd_change),
+      change1hPercent: numberOrNull(token["1h"]?.last_price_usd_change),
+      change24hPercent: numberOrNull(token.price_change_percentage_24h),
+      volume24hUsd: numberOrNull(token.volume_usd_24h ?? token["24h"]?.volume_usd),
+      liquidityUsd: numberOrNull(token.liquidity_usd),
+      marketCapUsd: null,
+      fdvUsd: numberOrNull(token.fdv_usd),
+      buys24h: numberOrNull(token["24h"]?.buys),
+      sells24h: numberOrNull(token["24h"]?.sells),
+      pairCreatedAt: token.created_at ? Date.parse(token.created_at) : null,
+      profileUrl: null,
+      icon: null
+    })).filter((token) => token.address.length > 0);
   });
 }
 
