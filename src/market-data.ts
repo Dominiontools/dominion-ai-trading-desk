@@ -242,7 +242,8 @@ export async function getLatestSolanaTokens(env: MarketEnv): Promise<CachedPaylo
       const baseIsQuoteAsset = stableSymbols.has(baseAttrs.symbol.toUpperCase());
       const token = baseIsQuoteAsset ? quoteAttrs : baseAttrs;
       const isBaseToken = !baseIsQuoteAsset;
-      const address = token.address;
+      const address = token.address ?? "";
+      if (!address || !token.symbol) continue;
       const createdAt = attributes.pool_created_at ? Date.parse(attributes.pool_created_at) : null;
       const previous = tokensByAddress.get(address);
       if (previous?.pairCreatedAt && createdAt && previous.pairCreatedAt > createdAt) continue;
