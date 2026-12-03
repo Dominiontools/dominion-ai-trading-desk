@@ -22,5 +22,8 @@
     "directory": "./public",
     "binding": "ASSETS"
   },
+  "triggers": {
+    "crons": ["* * * * *"]
+  },
   "observability": { "enabled": true }
 }
