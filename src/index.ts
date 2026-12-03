@@ -12,6 +12,7 @@ interface Env {
   AI?: { run: (model: string, input: Record<string, unknown>) => Promise<unknown> };
   DB?: D1Database;
   CACHE?: KVNamespace;
+  ASSETS?: Fetcher;
 }
 
 const json = (data: unknown, status = 200) =>
@@ -37,6 +38,10 @@ export default {
           "access-control-allow-headers": "content-type"
         }
       });
+    }
+
+    if (request.method === "GET" && url.pathname === "/" && env.ASSETS) {
+      return env.ASSETS.fetch(request);
     }
 
     if (request.method === "GET" && url.pathname === "/") {
