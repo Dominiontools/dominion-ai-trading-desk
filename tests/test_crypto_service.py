@@ -1,5 +1,6 @@
 import json
 import time
+from datetime import datetime, timedelta, timezone
 from urllib.request import urlopen
 
 import pytest
@@ -72,8 +73,7 @@ class FakeCandleFeed:
 def test_fee_config_uses_public_standard_rates_and_leaves_htx_unconfigured(monkeypatch):
     # The published baseline has a seven-day lifetime. Pin this fixture to a
     # recent verification time so the assertion does not age out in CI.
-    recent = (fee_policy.datetime.now(fee_policy.timezone.utc)
-              - fee_policy.timedelta(days=1)).isoformat()
+    recent = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()
     for venue in fee_policy.PUBLIC_SPOT_FEES_BPS:
         fee_policy._cached_meta[venue]["last_refreshed_at"] = recent
     for name in (
