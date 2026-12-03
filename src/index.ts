@@ -5,6 +5,7 @@ import { RISK_RULES, validatePaperEntry, type EntryRiskInput } from "./risk-engi
 import {
   getLatestSolanaTokens,
   getMajorMarkets,
+  getSolanaTokenSafety
 } from "./market-data";
 
 interface Env {
