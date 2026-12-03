@@ -838,8 +838,11 @@ def _runtime_config(
                     break
             stop_event.wait(60.0)
     api_port = port if port is not None else int(os.getenv("DOMINION_CRYPTO_API_PORT", "8766"))
-    server = create_server(str(log_path), status_provider=status_provider,
-                           host="127.0.0.1", port=api_port)
+    server = create_server(
+        str(log_path), status_provider=status_provider,
+        gap_paper_desk=gap_paper_desk,
+        host="127.0.0.1", port=api_port,
+    )
     return stop_event, server, monitor_loop, agent_feed_loop, strategy_loop, state, symbols, arbitrage_symbols, interval, testnet_position_monitor_loop, status_provider
 
 
