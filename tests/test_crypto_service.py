@@ -3,6 +3,7 @@ import time
 from urllib.request import urlopen
 
 import pytest
+import engine.crypto_fee_policy as fee_policy
 import engine.crypto_service as service
 
 
@@ -69,6 +70,12 @@ class FakeCandleFeed:
 
 
 def test_fee_config_uses_public_standard_rates_and_leaves_htx_unconfigured(monkeypatch):
+    # The published baseline has a seven-day lifetime. Pin this fixture to a
+    # recent verification time so the assertion does not age out in CI.
+    recent = (fee_policy.datetime.now(fee_policy.timezone.utc)
+              - fee_policy.timedelta(days=1)).isoformat()
+    for venue in fee_policy.PUBLIC_SPOT_FEES_BPS:
+        fee_policy._cached_meta[venue]["last_refreshed_at"] = recent
     for name in (
         "DOMINION_FEE_BINANCE_PERSONAL_MAKER_BPS",
         "DOMINION_FEE_BINANCE_PERSONAL_TAKER_BPS",
