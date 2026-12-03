@@ -26,6 +26,7 @@ class CryptoPaperMonitor:
         min_net_edge_bps: float = 10.0,
         max_notional: float = 20.0,
         clock: Callable[[], datetime] | None = None,
+        gap_paper_desk=None,
     ):
         if interval_seconds < 1.0:
             raise ValueError("Polling interval must be at least 1 second.")
@@ -37,6 +38,7 @@ class CryptoPaperMonitor:
         self.min_net_edge_bps = min_net_edge_bps
         self.max_notional = max_notional
         self.clock = clock or (lambda: datetime.now(timezone.utc))
+        self.gap_paper_desk = gap_paper_desk
 
     def _write(self, record: dict) -> dict:
         self.decision_log.parent.mkdir(parents=True, exist_ok=True)
@@ -362,5 +364,34 @@ class CryptoPaperMonitor:
                 ),
                 opportunities_count=0,
                 execution_blocked=True,
+            )
+
+        # The dedicated gap ledger is separate from the legacy directional
+        # paper book. It only simulates when the operator has explicitly seeded
+        # per-venue quote and base inventory; otherwise candidates remain waiting.
+        if self.gap_paper_desk is not None:
+            paper_snapshot = self.gap_paper_desk.snapshot()
+            paper_fills = []
+            if paper_snapshot.get("seeded") is True:
+                for item in record.get("opportunities", []):
+                    buy = quote_by_key.get((item["symbol"], item["buy_exchange"]))
+                    sell = quote_by_key.get((item["symbol"], item["sell_exchange"]))
+                    if buy is None or sell is None:
+                        continue
+                    buy_cost = self.costs_by_exchange.get(item["buy_exchange"])
+                    sell_cost = self.costs_by_exchange.get(item["sell_exchange"])
+                    if not buy_cost or not sell_cost:
+                        continue
+                    paper_fills.append(self.gap_paper_desk.execute_opportunity(
+                        symbol=item["symbol"], buy_quote=buy, sell_quote=sell,
+                        buy_fee_bps=buy_cost[1], sell_fee_bps=sell_cost[1],
+                        now=finished,
+                    ))
+            record["gap_paper_trading"] = self.gap_paper_desk.snapshot()
+            record["gap_paper_events"] = paper_fills
+            record["gap_paper_status"] = (
+                "SIMULATED" if any(event.get("event") == "GAP_PAPER_FILL" for event in paper_fills)
+                else ("AWAITING_INVENTORY_SEED" if not paper_snapshot.get("seeded")
+                      else "NO_NEW_PAPER_FILLS")
             )
         return self._write(record)
