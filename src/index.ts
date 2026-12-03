@@ -1,26 +1,47 @@
 import { AGENTS, STRATEGY_DEFAULTS } from "./agents";
+import {
+  getLatestSolanaTokens,
+  getMajorMarkets,
+  getMarketDataStatus
+} from "./market-data";
 
 interface Env {
   AI?: { run: (model: string, input: Record<string, unknown>) => Promise<unknown> };
   DB?: D1Database;
+  CACHE?: KVNamespace;
 }
 
 const json = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data, null, 2), {
     status,
-    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" }
+    headers: {
+      "content-type": "application/json; charset=utf-8",
+      "cache-control": "no-store",
+      "access-control-allow-origin": "*"
+    }
   });
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
 
+    if (request.method === "OPTIONS") {
+      return new Response(null, {
+        status: 204,
+        headers: {
+          "access-control-allow-origin": "*",
+          "access-control-allow-methods": "GET, POST, OPTIONS",
+          "access-control-allow-headers": "content-type"
+        }
+      });
+    }
+
     if (request.method === "GET" && url.pathname === "/") {
       return json({
         name: "Dominion Grok",
-        status: "scaffold_ready",
+        status: "market_data_integration",
         mode: "paper_trading_only",
-        message: "The backend is online. Market feeds and persistent storage still need configuration."
+        message: "Market data adapters are connected. Trading remains simulated only."
       });
     }
 
@@ -31,6 +52,7 @@ export default {
         paperTradingOnly: true,
         aiBindingConfigured: Boolean(env.AI),
         databaseConfigured: Boolean(env.DB),
+        cacheConfigured: Boolean(env.CACHE),
         timestamp: new Date().toISOString()
       });
     }
@@ -44,6 +66,64 @@ export default {
         defaults: STRATEGY_DEFAULTS,
         note: "Demonstration settings are preserved for paper testing. The 40% sizing tier is highly aggressive and must never be enabled for real-money trading by default. Market-cap threshold remains unset pending confirmation."
       });
+    }
+
+    if (request.method === "GET" && url.pathname === "/api/markets/majors") {
+      try {
+        const result = await getMajorMarkets(env);
+        return json({
+          source: result.source,
+          updatedAt: result.cachedAt,
+          stale: result.stale,
+          markets: result.data
+        });
+      } catch (error) {
+        return json({
+          error: "Major-market data is temporarily unavailable.",
+          detail: error instanceof Error ? error.message : "Unknown market-data error"
+        }, 502);
+      }
+    }
+
+    if (request.method === "GET" && url.pathname === "/api/markets/solana/latest") {
+      try {
+        const result = await getLatestSolanaTokens(env);
+        return json({
+          source: result.source,
+          updatedAt: result.cachedAt,
+          stale: result.stale,
+          count: result.data.length,
+          markets: result.data
+        });
+      } catch (error) {
+        return json({
+          error: "Solana token discovery is temporarily unavailable.",
+          detail: error instanceof Error ? error.message : "Unknown market-data error"
+        }, 502);
+      }
+    }
+
+    if (request.method === "GET" && url.pathname === "/api/markets/overview") {
+      try {
+        const [major, solana] = await Promise.all([
+          getMajorMarkets(env),
+          getLatestSolanaTokens(env)
+        ]);
+        return json({
+          status: getMarketDataStatus(major, solana),
+          majors: major.data,
+          solana: {
+            count: solana.data.length,
+            markets: solana.data
+          },
+          tradingMode: "paper_only"
+        });
+      } catch (error) {
+        return json({
+          error: "Market overview is temporarily unavailable.",
+          detail: error instanceof Error ? error.message : "Unknown market-data error"
+        }, 502);
+      }
     }
 
     if (request.method === "POST" && url.pathname === "/api/ai/analyze") {
