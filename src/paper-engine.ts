@@ -9,6 +9,7 @@ export interface PaperTrade {
   id: string;
   symbol: string;
   chain: string;
+  token_address: string | null;
   side: "BUY" | "SELL";
   quantity: number;
   entry_price: number;
@@ -28,11 +29,13 @@ export interface EntryChecks {
   contractSafetyPass: boolean;
   macroRiskPass: boolean;
   trendPass: boolean;
+  rugCheckPass: boolean;
 }
 
 export interface PaperBuyInput {
   symbol: string;
   chain: string;
+  tokenAddress: string;
   priceUsd: number;
   positionPercent: 5 | 8;
   strategyReason: string;
@@ -57,7 +60,7 @@ export async function readPortfolio(db: D1Database): Promise<PaperPortfolio> {
 export async function readPaperTrades(db: D1Database, limit = 100): Promise<PaperTrade[]> {
   const safeLimit = Math.min(Math.max(Math.trunc(limit), 1), 250);
   const result = await db.prepare(
-    "SELECT id, symbol, chain, side, quantity, entry_price, exit_price, fees_usd, slippage_usd, status, strategy_reason, created_at, closed_at FROM paper_trades ORDER BY created_at DESC LIMIT ?"
+    "SELECT id, symbol, chain, token_address, side, quantity, entry_price, exit_price, fees_usd, slippage_usd, status, strategy_reason, created_at, closed_at FROM paper_trades ORDER BY created_at DESC LIMIT ?"
   ).bind(safeLimit).all<PaperTrade>();
   return result.results ?? [];
 }
@@ -76,12 +79,20 @@ export async function createPaperBuy(
   if (input.positionPercent !== 5 && input.positionPercent !== 8) {
     throw new Error("Only the 5% and 8% paper sizing tiers are enabled. The 40% tier is disabled.");
   }
+  if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(input.tokenAddress)) {
+    throw new Error("A valid Solana mint address is required for a paper token position.");
+  }
   if (!Number.isFinite(input.priceUsd) || input.priceUsd <= 0) {
     throw new Error("A valid positive market price is required.");
   }
   const symbol = input.symbol.trim().toUpperCase();
   const chain = input.chain.trim().toLowerCase();
-  if (!symbol || !chain) throw new Error("A symbol and chain are required.");
+  if (!symbol || chain !== "solana") throw new Error("A Solana token symbol and chain are required.");
+
+  const existing = await db.prepare(
+    "SELECT id FROM paper_trades WHERE token_address = ? AND status = 'OPEN' LIMIT 1"
+  ).bind(input.tokenAddress).first<{ id: string }>();
+  if (existing) throw new Error("An open paper position already exists for this token.");
 
   const portfolio = await readPortfolio(db);
   const budget = portfolio.cash_balance * input.positionPercent / 100;
@@ -98,6 +109,7 @@ export async function createPaperBuy(
     id: crypto.randomUUID(),
     symbol,
     chain,
+    token_address: input.tokenAddress,
     side: "BUY",
     quantity,
     entry_price: fillPrice,
@@ -113,14 +125,14 @@ export async function createPaperBuy(
 
   await db.batch([
     db.prepare(
-      "INSERT INTO paper_trades (id, symbol, chain, side, quantity, entry_price, fees_usd, slippage_usd, status, strategy_reason) VALUES (?, ?, ?, 'BUY', ?, ?, ?, ?, 'OPEN', ?)"
-    ).bind(trade.id, symbol, chain, quantity, fillPrice, fee, slippage, trade.strategy_reason),
+      "INSERT INTO paper_trades (id, symbol, chain, token_address, side, quantity, entry_price, fees_usd, slippage_usd, status, strategy_reason) VALUES (?, ?, ?, ?, 'BUY', ?, ?, ?, ?, 'OPEN', ?)"
+    ).bind(trade.id, symbol, chain, input.tokenAddress, quantity, fillPrice, fee, slippage, trade.strategy_reason),
     db.prepare(
       "UPDATE paper_portfolio SET cash_balance = ?, updated_at = CURRENT_TIMESTAMP WHERE id = 1"
     ).bind(nextCash),
     db.prepare(
       "INSERT INTO agent_events (agent_id, event_type, symbol, decision, details_json) VALUES ('paper-execution', 'PAPER_BUY', ?, 'ACCEPTED', ?)"
-    ).bind(symbol, JSON.stringify({ tradeId: trade.id, positionPercent: input.positionPercent, feeRate: PAPER_FEE_RATE, slippageRate: PAPER_SLIPPAGE_RATE }))
+    ).bind(symbol, JSON.stringify({ tradeId: trade.id, tokenAddress: input.tokenAddress, positionPercent: input.positionPercent, feeRate: PAPER_FEE_RATE, slippageRate: PAPER_SLIPPAGE_RATE }))
   ]);
 
   return { trade, portfolio: await readPortfolio(db) };
@@ -136,7 +148,7 @@ export async function closePaperTrade(
     throw new Error("A valid positive exit price is required.");
   }
   const trade = await db.prepare(
-    "SELECT id, symbol, chain, side, quantity, entry_price, exit_price, fees_usd, slippage_usd, status, strategy_reason, created_at, closed_at FROM paper_trades WHERE id = ?"
+    "SELECT id, symbol, chain, token_address, side, quantity, entry_price, exit_price, fees_usd, slippage_usd, status, strategy_reason, created_at, closed_at FROM paper_trades WHERE id = ?"
   ).bind(tradeId).first<PaperTrade>();
   if (!trade || trade.status !== "OPEN" || trade.side !== "BUY") {
     throw new Error("Open paper trade was not found.");
@@ -150,7 +162,6 @@ export async function closePaperTrade(
   const realizedPnlUsd = proceeds - originalCost;
   const addedSlippage = trade.quantity * (marketExitPriceUsd - fillPrice);
   const portfolio = await readPortfolio(db);
-  const closedAt = new Date().toISOString();
 
   await db.batch([
     db.prepare(
@@ -165,7 +176,7 @@ export async function closePaperTrade(
   ]);
 
   const updated = await db.prepare(
-    "SELECT id, symbol, chain, side, quantity, entry_price, exit_price, fees_usd, slippage_usd, status, strategy_reason, created_at, closed_at FROM paper_trades WHERE id = ?"
+    "SELECT id, symbol, chain, token_address, side, quantity, entry_price, exit_price, fees_usd, slippage_usd, status, strategy_reason, created_at, closed_at FROM paper_trades WHERE id = ?"
   ).bind(tradeId).first<PaperTrade>();
   if (!updated) throw new Error("Closed paper trade could not be reloaded.");
   return { trade: updated, portfolio: await readPortfolio(db), realizedPnlUsd };
