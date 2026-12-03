@@ -151,3 +151,30 @@ def test_gap_paper_rejects_invalid_seed_without_marking_ready():
     )
     assert result["event"] == "GAP_PAPER_BLOCKED"
     assert desk.snapshot()["seeded"] is False
+
+
+def test_gap_paper_mark_to_market_updates_equity_without_changing_inventory():
+    desk = seeded_desk()
+    before = desk.snapshot()
+    result = desk.update_mark_prices({"BTCUSDT": 110.0})
+    after = desk.snapshot()
+    assert result["event"] == "GAP_PAPER_MARKS"
+    assert after["equity"] == 21.0
+    assert after["realized_pnl"] == 0.0
+    assert after["unrealized_pnl"] == 1.0
+    assert after["inventory"] == before["inventory"]
+
+
+def test_gap_paper_mark_updates_restore_after_restart(tmp_path):
+    desk = seeded_desk(tmp_path)
+    desk.update_mark_prices({"BTCUSDT": 110.0})
+    restored = GapPaperDesk(journal=tmp_path / "gap-paper.jsonl", clock=lambda: NOW)
+    assert restored.snapshot()["mark_prices"]["BTCUSDT"] == 110.0
+    assert restored.snapshot()["unrealized_pnl"] == 1.0
+
+
+def test_gap_paper_mark_update_rejects_invalid_price():
+    desk = seeded_desk()
+    result = desk.update_mark_prices({"BTCUSDT": float("nan")})
+    assert result["reason"] == "INVALID_MARK_PRICE"
+    assert desk.snapshot()["mark_prices"]["BTCUSDT"] == 100.0
