@@ -1,5 +1,6 @@
 import { AGENTS, STRATEGY_DEFAULTS } from "./agents";
 import { evaluateAgents } from "./agent-engine";
+import { readPaperTrades, readPortfolio } from "./paper-engine";
 import {
   getLatestSolanaTokens,
   getMajorMarkets,
@@ -94,10 +95,48 @@ export default {
       }
     }
 
+    if (request.method === "GET" && url.pathname === "/api/paper/portfolio") {
+      if (!env.DB) return json({ error: "D1 database binding is not configured." }, 503);
+      try {
+        const portfolio = await readPortfolio(env.DB);
+        const open = await env.DB.prepare(
+          "SELECT COUNT(*) AS count FROM paper_trades WHERE status = 'OPEN'"
+        ).first<{ count: number }>();
+        const closed = await env.DB.prepare(
+          "SELECT COUNT(*) AS count FROM paper_trades WHERE status = 'CLOSED'"
+        ).first<{ count: number }>();
+        return json({
+          mode: "paper_only",
+          portfolio,
+          openTrades: open?.count ?? 0,
+          closedTrades: closed?.count ?? 0
+        });
+      } catch (error) {
+        return json({
+          error: "Paper portfolio could not be loaded.",
+          detail: error instanceof Error ? error.message : "Unknown database error"
+        }, 500);
+      }
+    }
+
+    if (request.method === "GET" && url.pathname === "/api/paper/trades") {
+      if (!env.DB) return json({ error: "D1 database binding is not configured." }, 503);
+      try {
+        const requestedLimit = Number(url.searchParams.get("limit") ?? "100");
+        const trades = await readPaperTrades(env.DB, Number.isFinite(requestedLimit) ? requestedLimit : 100);
+        return json({ mode: "paper_only", count: trades.length, trades });
+      } catch (error) {
+        return json({
+          error: "Paper trade history could not be loaded.",
+          detail: error instanceof Error ? error.message : "Unknown database error"
+        }, 500);
+      }
+    }
+
     if (request.method === "GET" && url.pathname === "/api/strategy") {
       return json({
         defaults: STRATEGY_DEFAULTS,
-        note: "Demonstration settings are preserved for paper testing. The 40% sizing tier is highly aggressive and must never be enabled for real-money trading by default. Market-cap threshold remains unset pending confirmation."
+        note: "Demonstration settings are preserved for paper testing. The 40% sizing tier is highly aggressive and disabled by default. Market-cap and minimum-liquidity thresholds remain unset pending confirmation."
       });
     }
 
