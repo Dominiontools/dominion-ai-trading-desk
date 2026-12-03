@@ -147,8 +147,8 @@ export default {
     if (request.method === "GET" && url.pathname === "/api/risk/rules") {
       return json({
         rules: RISK_RULES,
-        entryGate: "CLOSED",
-        note: "Unconfirmed liquidity and holder-concentration thresholds are intentionally unset. Missing safety evidence blocks paper entries."
+        entryGate: "VALIDATOR_GATED",
+        note: "Paper-only defaults: $10,000 minimum liquidity, maximum 25% top-10 holder concentration, maximum RugCheck normalized score 40, 20% stop-loss, 5%/8% sizing. The 40% tier is disabled. Missing or stale evidence blocks entries."
       });
     }
 
