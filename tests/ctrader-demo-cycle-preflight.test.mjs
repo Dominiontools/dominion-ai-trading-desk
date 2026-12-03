@@ -60,6 +60,7 @@ function setup(overrides = {}) {
       CTRADER_CLIENT_SECRET: "test-client-secret"
     },
     nowMs: 1_800_000_000_000,
+    clock: overrides.clock ?? (() => 1_800_000_000_000),
     sessionFactory: overrides.sessionFactory ?? (() => session),
     services,
     runCycle: overrides.runCycle ?? null
@@ -237,6 +238,7 @@ test("broker connection failure closes the session and releases the execution lo
   const result = await resultPromise;
   assert.equal(result.safe, false);
   assert.equal(result.reason, "DEMO_CYCLE_PREFLIGHT_FAILED");
+  assert.equal(result.failureStage, "CONNECT_AND_AUTHORIZE_DEMO_SESSION");
   assert.deepEqual(cleanup, ["session-close", "lock-release"]);
 });
 
@@ -422,4 +424,30 @@ test("historical exact-order recovery runs before the broker-D1 mismatch gate", 
   assert.equal(result.safe, true);
   assert.ok(calls.indexOf("historical-recovery") < calls.indexOf("position-reconcile"));
   assert.ok(calls.includes("ORDER_INTENT_RECOVERED_FROM_HISTORICAL_ORDER"));
+});
+
+test("execution lease acquisition and renewal use the injected wall clock", async () => {
+  const leaseTimes = [];
+  const { resultPromise } = setup({
+    clock: () => {
+      const value = 1_800_000_000_000 + leaseTimes.length * 1_000;
+      leaseTimes.push(value);
+      return value;
+    },
+    services: {
+      async acquireLock(_db, lockName, lockId, nowMs) {
+        leaseTimes.push(nowMs);
+        return { lockName, lockId };
+      },
+      async renewLock(_db, lockName, lockId, nowMs) {
+        leaseTimes.push(nowMs);
+        return { lockName, lockId };
+      }
+    },
+    runCycle: async () => ({ safe: true, status: "NO_QUALIFYING_SIGNAL" })
+  });
+  const result = await resultPromise;
+  assert.equal(result.status, "NO_QUALIFYING_SIGNAL");
+  assert.equal(leaseTimes[1], 1_800_000_000_000);
+  assert.equal(leaseTimes[3], 1_800_000_001_000);
 });
