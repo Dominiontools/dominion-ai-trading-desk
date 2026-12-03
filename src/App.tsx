@@ -115,12 +115,14 @@ function GapPaperInventorySetup({ seeded, onSeeded }: { seeded: boolean; onSeede
   const [binanceBase, setBinanceBase] = useState("");
   const [bitgetUsdt, setBitgetUsdt] = useState("");
   const [bitgetBase, setBitgetBase] = useState("");
+  const [htxUsdt, setHtxUsdt] = useState("");
+  const [htxBase, setHtxBase] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const submit = async () => {
     const pair = symbol.trim().toUpperCase().replace(/[\\/-]/g, "");
     const price = Number(markPrice);
-    const values = [binanceUsdt, binanceBase, bitgetUsdt, bitgetBase].map(Number);
+    const values = [binanceUsdt, binanceBase, bitgetUsdt, bitgetBase, htxUsdt, htxBase].map(Number);
     if (!/^[A-Z0-9]{5,20}$/.test(pair) || !Number.isFinite(price) || price <= 0
       || values.some(value => !Number.isFinite(value) || value < 0)
       || values.every(value => value === 0)) {
@@ -138,7 +140,8 @@ function GapPaperInventorySetup({ seeded, onSeeded }: { seeded: boolean; onSeede
         body: JSON.stringify({
           balances: {
             Binance: { quote_asset: "USDT", quote_balance: Number(binanceUsdt), base_balances: { [pair]: Number(binanceBase) } },
-            Bitget: { quote_asset: "USDT", quote_balance: Number(bitgetUsdt), base_balances: { [pair]: Number(bitgetBase) } }
+            Bitget: { quote_asset: "USDT", quote_balance: Number(bitgetUsdt), base_balances: { [pair]: Number(bitgetBase) } },
+            HTX: { quote_asset: "USDT", quote_balance: Number(htxUsdt), base_balances: { [pair]: Number(htxBase) } }
           },
           mark_prices: { [pair]: price }
         })
@@ -160,7 +163,7 @@ function GapPaperInventorySetup({ seeded, onSeeded }: { seeded: boolean; onSeede
     {seeded
       ? <div className="panel-foot">Virtual balances have already been seeded and are restored from the local paper journal. This initial setup cannot overwrite existing inventory.</div>
       : <>
-        <div className="panel-foot">Enter balances you want the simulator to use on Binance and Bitget. These are fictional paper balances, not exchange account balances. Use zero where you want no starting inventory. No real account is accessed.</div>
+        <div className="panel-foot">Enter virtual balances for Binance, Bitget and HTX. These are fictional paper balances, not exchange account balances. Use zero where you want no starting inventory. No real account is accessed.</div>
         <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(145px,1fr))",gap:12,marginTop:12}}>
           <label className="field-label">Trading pair<input value={symbol} onChange={event=>setSymbol(event.target.value)} placeholder="BTCUSDT" autoComplete="off" /></label>
           <label className="field-label">Current mark price (USDT)<input type="number" min="0" step="any" value={markPrice} onChange={event=>setMarkPrice(event.target.value)} placeholder="e.g. 90000" /></label>
@@ -168,6 +171,7 @@ function GapPaperInventorySetup({ seeded, onSeeded }: { seeded: boolean; onSeede
         <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(180px,1fr))",gap:12,marginTop:12}}>
           <div><b>Binance virtual wallet</b><label className="field-label">USDT balance<input type="number" min="0" step="any" value={binanceUsdt} onChange={event=>setBinanceUsdt(event.target.value)} placeholder="0" /></label><label className="field-label">Base asset quantity<input type="number" min="0" step="any" value={binanceBase} onChange={event=>setBinanceBase(event.target.value)} placeholder="0" /></label></div>
           <div><b>Bitget virtual wallet</b><label className="field-label">USDT balance<input type="number" min="0" step="any" value={bitgetUsdt} onChange={event=>setBitgetUsdt(event.target.value)} placeholder="0" /></label><label className="field-label">Base asset quantity<input type="number" min="0" step="any" value={bitgetBase} onChange={event=>setBitgetBase(event.target.value)} placeholder="0" /></label></div>
+          <div><b>HTX virtual wallet</b><label className="field-label">USDT balance<input type="number" min="0" step="any" value={htxUsdt} onChange={event=>setHtxUsdt(event.target.value)} placeholder="0" /></label><label className="field-label">Base asset quantity<input type="number" min="0" step="any" value={htxBase} onChange={event=>setHtxBase(event.target.value)} placeholder="0" /></label></div>
         </div>
         <button className="engine-start" type="button" disabled={busy || seeded} onClick={() => void submit()}>{busy ? "Saving virtual inventory…" : "Save virtual inventory"}</button>
       </>}
